@@ -45,7 +45,11 @@ export type AgentRecord = {
   answer: string
 }
 
-export type AgentsLocal = { agents: AgentRecord[] }
+export type AgentsLocal = {
+  agents: AgentRecord[]
+  /** メインのターンが始まった時刻（turn.start、agentId なし）。これより前に終わったものは「前のターンの分」。 */
+  turnStartedAt?: number | null
+}
 
 export const AGENTS_TITLE = 'サブエージェント'
 export const STATUS_LABEL: Record<AgentStatus, string> = { running: '実行中', done: '完了', failed: '失敗' }
@@ -87,11 +91,13 @@ const MIN_BAR_WIDTH = 8
 
 function toLocal(prev: CockpitJson | undefined): AgentsLocal {
   if (typeof prev === 'object' && prev !== null && !Array.isArray(prev)) {
-    const agents = (prev as { agents?: unknown }).agents
-    if (Array.isArray(agents)) return { agents: agents as AgentRecord[] }
+    const { agents, turnStartedAt } = prev as { agents?: unknown; turnStartedAt?: unknown }
+    if (Array.isArray(agents)) {
+      return { agents: agents as AgentRecord[], turnStartedAt: typeof turnStartedAt === 'number' ? turnStartedAt : null }
+    }
   }
 
-  return { agents: [] }
+  return { agents: [], turnStartedAt: null }
 }
 
 function toJson(local: AgentsLocal): CockpitJson {
@@ -111,7 +117,7 @@ function updateAgent(
   const agents = [...local.agents]
   agents[index] = fn(agents[index]!)
 
-  return toJson({ agents })
+  return toJson({ ...local, agents })
 }
 
 /** 多すぎたら、終わったものから古い順に捨てる（実行中は残す）。 */
@@ -177,7 +183,7 @@ const reduce: Feature['reduce'] = {
       answer: '',
     }
 
-    return toJson({ agents: trim([...local.agents, record]) })
+    return toJson({ ...local, agents: trim([...local.agents, record]) })
   },
   'tool.call': (prev, e) =>
     updateAgent(prev, e.agentId, agent => ({
@@ -201,10 +207,18 @@ const reduce: Feature['reduce'] = {
       endedAt: now,
       answer: clip(e.answer.trim(), MAX_ANSWER),
     })),
-  'turn.start': (prev, e) =>
-    updateAgent(prev, e.agentId, agent =>
+  'turn.start': (prev, e, now) => {
+    if (e.agentId === null) {
+      // メインのターンの始まり：これより前に終わったエージェントは「前のターンの分」としてまとめる。
+      const local = toLocal(prev)
+
+      return local.agents.length === 0 ? undefined : toJson({ ...local, turnStartedAt: now })
+    }
+
+    return updateAgent(prev, e.agentId, agent =>
       agent.status === 'running' ? agent : { ...agent, status: 'running', endReason: null, endedAt: null, answer: '' },
-    ),
+    )
+  },
 }
 
 // ---- 表示用の書式 ----
@@ -311,16 +325,13 @@ function card(ui: Ui, agent: AgentRecord, width: number, isSelected: boolean, no
             </Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
               <Text bold wrap="truncate">
-                {agent.type}
+                {agent.description || '（説明なし）'}
               </Text>
             </Box>
-            <Box flexShrink={0}>
-              <Text color="suggestion">{shortModel(agent.model)}</Text>
-            </Box>
           </Box>
-          <Text wrap="truncate">{agent.description || '（説明なし）'}</Text>
+          <Text wrap="truncate">{statsLine(agent, now)}</Text>
           <Text dimColor wrap="truncate">
-            {statsLine(agent, now)}
+            {`${agent.type} · ${shortModel(agent.model)}`}
           </Text>
         </Box>
       </Button>
@@ -458,6 +469,20 @@ function detail(ui: Ui, agent: AgentRecord, options: DetailOptions): RenderEleme
   )
 }
 
+/** 前のターンで終わったエージェントを開く／隠すボタンの key。 */
+export const OLD_KEY = 'agents:old'
+
+/** 前のターン（メインのターンが始まる前）に終わったエージェントか。 */
+export function isFromEarlierTurn(agent: AgentRecord, turnStartedAt: number | null | undefined): boolean {
+  return agent.status !== 'running' && typeof turnStartedAt === 'number' && (agent.endedAt ?? 0) < turnStartedAt
+}
+
+function isOldShown(viewState: CockpitJson | undefined): boolean {
+  if (typeof viewState !== 'object' || viewState === null || Array.isArray(viewState)) return false
+
+  return (viewState as { showOld?: unknown }).showOld === true
+}
+
 function isTaskOpen(viewState: CockpitJson | undefined): boolean {
   if (typeof viewState !== 'object' || viewState === null || Array.isArray(viewState)) return false
 
@@ -478,25 +503,45 @@ export const agentsFeature: Feature = {
   reduce,
   render(ui, { local, viewState, setViewState }, view) {
     const { Box } = ui
-    const { agents } = toLocal(local)
+    const { Text, Button } = ui
+    const { agents: all, turnStartedAt } = toLocal(local)
     // サブエージェントを使っていなければセクションごと出さない。
-    if (agents.length === 0) return null
+    if (all.length === 0) return null
+
+    // 実行中のものと今（直前）のターンの分だけを出し、前のターンで終わったものは 1 行にまとめる。
+    const old = all.filter(agent => isFromEarlierTurn(agent, turnStartedAt))
+    const showOld = isOldShown(viewState)
+    const agents = showOld ? all : all.filter(agent => !isFromEarlierTurn(agent, turnStartedAt))
 
     const selected = selectedId(viewState)
     const current = agents.find(agent => agent.id === selected) ?? null
+    const keep = (prev: CockpitJson | undefined) => ({ showOld: isOldShown(prev) })
     // 同じものをもう一度選ぶと閉じる。
     const select: Select = id =>
-      setViewState(prev => ({ selected: selectedId(prev) === id ? null : id, taskOpen: false }))
-    const close = () => setViewState(() => ({ selected: null, taskOpen: false }))
-    const toggleTask = () => setViewState(prev => ({ selected: selectedId(prev), taskOpen: !isTaskOpen(prev) }))
+      setViewState(prev => ({ ...keep(prev), selected: selectedId(prev) === id ? null : id, taskOpen: false }))
+    const close = () => setViewState(prev => ({ ...keep(prev), selected: null, taskOpen: false }))
+    const toggleTask = () =>
+      setViewState(prev => ({ ...keep(prev), selected: selectedId(prev), taskOpen: !isTaskOpen(prev) }))
+    const toggleOld = () =>
+      setViewState(prev => ({ selected: selectedId(prev), taskOpen: isTaskOpen(prev), showOld: !isOldShown(prev) }))
     const body =
-      agents.length > maxCards(view.columns)
-        ? lanes(ui, agents, current?.id ?? null, view, select)
-        : cards(ui, agents, current?.id ?? null, view, select)
+      agents.length === 0
+        ? null
+        : agents.length > maxCards(view.columns)
+          ? lanes(ui, agents, current?.id ?? null, view, select)
+          : cards(ui, agents, current?.id ?? null, view, select)
 
     return (
       <Box flexDirection="column">
         {body}
+        {old.length > 0 && (
+          <Box flexDirection="row" gap={1}>
+            <Button key={OLD_KEY} onPress={toggleOld}>
+              {showOld ? '前のターンの分を隠す' : `前のターンの分 ${old.length} 件を表示`}
+            </Button>
+            {!showOld && <Text dimColor wrap="truncate">{`（完了・失敗 ${old.length} 件）`}</Text>}
+          </Box>
+        )}
         {current &&
           detail(ui, current, {
             now: view.now,

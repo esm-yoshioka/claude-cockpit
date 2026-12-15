@@ -123,8 +123,7 @@ test('クローズ済みの issue は対応中から外れたものとして扱�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('対応中の issue なし（#12 はクローズ済み）')
-    expect(shown).toContain('（ログイン画面を直す）')
+    expect(shown).toContain('対応中の issue なし（#12 はクローズ済み: ログイン画面を直す）')
     expect(shown).not.toContain('本文')
     expect(shown.some(text => text.startsWith('コメント'))).toBe(false)
   }
