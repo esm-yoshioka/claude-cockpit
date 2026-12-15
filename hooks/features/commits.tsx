@@ -1,10 +1,11 @@
 // このブランチのコミット（#4）：分岐元（origin のデフォルトブランチ）から積んだコミットを新しい順に並べ、
-// 未 push のものに印を付ける。範囲が空（デフォルトブランチ上など）ならセクションごと出さない。
+// 未 push のものに印を付ける。マージコミットは数えない（中身は取り込んだ側のコミットで見える）。範囲が空（デフォルトブランチ上など）ならセクションごと出さない。
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature } from '../core/feature'
 import { formatDateTime } from '../core/format'
 
-export const COMMIT_LIMIT = 20
+/** 並べる件数（残りは「他 N 件」）。 */
+export const COMMIT_LIMIT = 8
 export const UNPUSHED_MARK = '↑'
 export const BASE_UNKNOWN_ERROR =
   '分岐元のブランチを判定できません（git remote set-head origin -a で origin/HEAD を設定してください）'
@@ -53,9 +54,9 @@ async function collect({ run }: CollectContext): Promise<CockpitJson> {
   const base = await resolveBase(run)
   const range = `${base}..HEAD`
   const [log, count, upstream] = await Promise.all([
-    run(['git', 'log', range, '-n', String(COMMIT_LIMIT), LOG_FORMAT]),
-    run(['git', 'rev-list', '--count', range]),
-    run(['git', 'rev-list', '@{u}..HEAD']),
+    run(['git', 'log', '--no-merges', range, '-n', String(COMMIT_LIMIT), LOG_FORMAT]),
+    run(['git', 'rev-list', '--no-merges', '--count', range]),
+    run(['git', 'rev-list', '--no-merges', '@{u}..HEAD']),
   ])
   if (!log.ok) throw new Error(log.error)
   if (!count.ok) throw new Error(count.error)

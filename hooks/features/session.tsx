@@ -6,6 +6,7 @@ import type { ElementTable, RenderElement, SessionUsage } from 'claude-code'
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature, ViewContext } from '../core/feature'
 import { formatDateTime } from '../core/format'
+import { textWidth } from '../core/wrap'
 
 /** 利用制限 1 つ分。resetsAt は epoch ms（不明なら null）。 */
 export type SessionLimit = { label: string; percent: number; resetsAt: number | null }
@@ -173,19 +174,36 @@ function limitRow(ui: ElementTable, key: string, limit: SessionLimit, width: num
   )
 }
 
-function contextRow(ui: ElementTable, context: NonNullable<SessionData['context']>, width: number) {
-  const { Box, Text } = ui
-  const percent = context.tokens === null ? null : (context.tokens / context.limit) * 100
+/** ゲージ部分（"ctx ■■■■■ 91%"）の幅。 */
+function gaugeWidth(barWidth: number): number {
+  return LABEL_WIDTH + 1 + barWidth + 1 + 4
+}
+
+/** ゲージの横に置く「335k / 367k（自動圧縮まで）」。列に収まらなければ括弧書きを省く。 */
+export function contextDetail(context: NonNullable<SessionData['context']>, barWidth: number, columns: number): string {
   const detail =
     context.tokens === null
       ? `— / ${formatTokens(context.limit)}`
       : `${formatTokens(context.tokens)} / ${formatTokens(context.limit)}`
+  const full = context.basis === 'compact' ? `${detail}（自動圧縮まで）` : `${detail}（ウィンドウ）`
+
+  return gaugeWidth(barWidth) + 2 + textWidth(full) <= columns ? full : detail
+}
+
+function contextRow(
+  ui: ElementTable,
+  context: NonNullable<SessionData['context']>,
+  width: number,
+  columns: number,
+) {
+  const { Box, Text } = ui
+  const percent = context.tokens === null ? null : (context.tokens / context.limit) * 100
 
   return (
     <Box key="context" flexDirection="row" flexWrap="wrap" columnGap={2}>
       {gauge(ui, 'gauge', 'ctx', percent, width)}
       <Text dimColor wrap="truncate">
-        {context.basis === 'compact' ? `${detail}（自動圧縮まで）` : `${detail}（ウィンドウ）`}
+        {contextDetail(context, width, columns)}
       </Text>
     </Box>
   )
@@ -216,7 +234,7 @@ function renderSession(ui: ElementTable, data: SessionData | null, view: ViewCon
       </Box>,
     )
   }
-  if (data?.context) rows.push(contextRow(ui, data.context, width))
+  if (data?.context) rows.push(contextRow(ui, data.context, width, view.columns))
   if (data?.fiveHour) rows.push(limitRow(ui, 'five-hour', data.fiveHour, width, []))
   if (data?.sevenDay) rows.push(limitRow(ui, 'seven-day', data.sevenDay, width, data.perModel))
   else if (data && data.perModel.length > 0) {

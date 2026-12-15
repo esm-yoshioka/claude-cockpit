@@ -5,19 +5,16 @@ import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../..
 import { isApplicable } from '../core/feature'
 import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
-import { openPane } from '../core/pane'
+import { notePaneColumns } from '../core/pane'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
-import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidth, pickTab, rowsFor, savedTab, tabsFor } from './layout'
+import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidths, pickTab, rowsFor, savedTab, tabsFor } from './layout'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
 export const GH_LOGIN_TEXT = 'gh auth login が必要'
 export const GH_MISSING_TEXT = 'gh が見つかりません（GitHub の情報は表示できません）'
 export const LOADING_TEXT = '読み込み中…'
-
-/** 全画面で開くボタンの key。 */
-export const FULL_KEY = 'full'
 
 /** 狭い表示のタブのボタンの key。 */
 export const tabKey = (id: string) => `tab:${id}`
@@ -35,6 +32,7 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
     )
   }
 
+  if (e.surface === 'terminal' && e.props.placement === 'dock') notePaneColumns(e.props.bodyColumns)
   const [now, live] = await Promise.all([$.clock.now(), readSessionLive($)])
   const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
 
@@ -112,15 +110,15 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
       if (left.length === 0 || right.length === 0 || !canPair(width)) {
         return [<Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>]
       }
-      const half = pairWidth(width)
+      const [leftWidth, rightWidth] = pairWidths(width, row.leftShare)
 
       return [
         <Box key={`row-${r}`} flexDirection="row" gap={COLUMN_GAP}>
-          <Box key="left" flexDirection="column" gap={1} width={half} flexShrink={1}>
-            {stack(left, half)}
+          <Box key="left" flexDirection="column" gap={1} width={leftWidth} flexShrink={1}>
+            {stack(left, leftWidth)}
           </Box>
-          <Box key="right" flexDirection="column" gap={1} width={half} flexShrink={1}>
-            {stack(right, half)}
+          <Box key="right" flexDirection="column" gap={1} width={rightWidth} flexShrink={1}>
+            {stack(right, rightWidth)}
           </Box>
         </Box>,
       ]
@@ -163,15 +161,7 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
         </Text>
         <Box flexDirection="row" gap={1}>
           <Text dimColor>{statusText(snap, busy)}</Text>
-          {e.props.placement === 'full' ? (
-            <Text dimColor>Esc で戻る</Text>
-          ) : (
-            e.surface === 'terminal' && (
-              <Button key={FULL_KEY} onPress={() => openPane($, { full: true })}>
-                全画面
-              </Button>
-            )
-          )}
+          {e.props.placement === 'full' && <Text dimColor>Esc で戻る</Text>}
           <Button key="refresh" onPress={() => refresh($)}>
             更新
           </Button>

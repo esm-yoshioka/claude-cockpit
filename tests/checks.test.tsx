@@ -4,6 +4,7 @@ import type { On, ToolCallInput } from 'claude-code'
 
 import { MAX_TEXT, toToolCall } from '../hooks/core/events'
 import {
+  displayCommand,
   CHECKS_TITLE,
   DEFAULT_BUILD_COMMANDS,
   DEFAULT_TEST_COMMANDS,
@@ -231,7 +232,7 @@ test('パイプで終了コードが 0 でも、失敗件数が 1 件以上な�
   setup(on, { 'npm test 2>&1 | tail -5': { ok: 'Tests:       1 failed, 3 passed, 4 total' } })
   await start($)
   await bash($, 'npm test 2>&1 | tail -5')
-  expect(await joined('terminal', $)).toContain('テスト:|失敗|（たった今）|· 失敗 1 件|  npm test 2>&1')
+  expect(await joined('terminal', $)).toContain('テスト:|失敗|（たった今）|· 失敗 1 件|  npm test')
 })
 
 test('種類ごとに直近の 1 回だけを出す（テスト → ビルドの順）', async ($, on) => {
@@ -336,4 +337,12 @@ test('ツール呼び出しの結果は変えずに返す（壊れた入力で�
   const reducer = checksFeature.reduce!['tool.call']!
   const e = toToolCall({ tool: 'Bash', command: 'npm test' } as ToolCallInput, { result: 'not an object', text: '' })
   expect(() => reducer('broken' as never, e, 0)).not.toThrow()
+})
+
+test('表示するコマンドから出力のリダイレクトを外す', () => {
+  expect(displayCommand('claude plugin test . 2>&1')).toBe('claude plugin test .')
+  expect(displayCommand('npm test > out.log 2> err.log')).toBe('npm test')
+  expect(displayCommand('go test ./... &>/dev/null')).toBe('go test ./...')
+  expect(displayCommand('pytest -q < input.txt')).toBe('pytest -q')
+  expect(displayCommand('npm run build')).toBe('npm run build')
 })

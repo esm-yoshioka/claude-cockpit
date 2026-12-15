@@ -97,7 +97,7 @@ test('所要時間：実行中は現在までの時間、終わったら最終�
     const shown = await shownTexts($, surface)
     expect(shown).toContain(TURN_TITLE)
     expect(shown).toContain('● 実行中 · 1分5秒')
-    expect(shown).toContain('エージェント 0 · 編集ファイル 0 · エラー 0')
+    expect(shown).toContain('エージェント 0 · 編集 0 · エラー 0')
   }
 
   await $.turn.complete(complete('t1', 'answer', 83_000))
@@ -122,7 +122,7 @@ test('終わり方：中断・エラー（エラーで終わったターンは�
   for (const surface of SURFACES) {
     const shown = await shownTexts($, surface)
     expect(shown).toContain('✗ エラー · 12秒')
-    expect(shown).toContain('エージェント 0 · 編集ファイル 0 · エラー 2')
+    expect(shown).toContain('エージェント 0 · 編集 0 · エラー 2')
   }
 })
 
@@ -154,7 +154,7 @@ test('使ったエージェント数・編集ファイル数・エラー数（�
     // サブエージェントのターンの終了ではメインのターンは終わらない
     expect(shown.some(text => text.startsWith('● 実行中'))).toBe(true)
     // エラー 2 = 失敗した Edit と Bash。拒否はエラーに含めず別に出す
-    expect(shown).toContain('エージェント 2 · 編集ファイル 4 · エラー 2 · 拒否 1')
+    expect(shown).toContain('エージェント 2 · 編集 4 · エラー 2 · 拒否 1')
   }
 
   // 次のターンで数え直す。ターンの外のツール呼び出しは数えない
@@ -162,7 +162,7 @@ test('使ったエージェント数・編集ファイル数・エラー数（�
   await $.tool.call({ tool: 'Write', file_path: '/work/repo/late.ts', content: 'x', agentId: 'a1' })
   await $.turn.start({ text: '次', turnId: 't2' })
   for (const surface of SURFACES) {
-    expect(await shownTexts($, surface)).toContain('エージェント 0 · 編集ファイル 0 · エラー 0')
+    expect(await shownTexts($, surface)).toContain('エージェント 0 · 編集 0 · エラー 0')
   }
 })
 

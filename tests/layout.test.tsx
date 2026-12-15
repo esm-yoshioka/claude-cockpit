@@ -3,8 +3,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { FEATURES } from '../hooks/features'
 import { dockColumns } from '../hooks/core/pane'
-import { FULL_KEY, tabKey } from '../hooks/view/pane'
-import { canPair, MIN_COLUMN_WIDTH, pairWidth, pickTab, ROWS, rowsFor, TABS, tabsFor } from '../hooks/view/layout'
+import { tabKey } from '../hooks/view/pane'
+import { canPair, MIN_COLUMN_WIDTH, pairWidth, pairWidths, pickTab, ROWS, rowsFor, TABS, tabsFor } from '../hooks/view/layout'
 import { cockpit, engine, GITHUB, PANE } from './helpers'
 import type { TestEngine } from './helpers'
 
@@ -97,10 +97,19 @@ test('40 桁未満のターミナル：中身の無いタブは出さない', as
   expect(buttons).not.toContain(tabKey('plan'))
 })
 
-test('2 列にするのは各列が 40 桁以上取れるときだけ', () => {
+test('2 列にするのは各列が 36 桁以上取れるときだけ', () => {
   expect(canPair(MIN_COLUMN_WIDTH * 2 + 1)).toBe(false)
   expect(canPair(MIN_COLUMN_WIDTH * 2 + 2)).toBe(true)
+  expect(canPair(74)).toBe(true)
   expect(pairWidth(120)).toBe(59)
+})
+
+test('左を広く取る行（セッション ｜ ブランチ・PR）は、右が 36 桁を割るなら半々', () => {
+  expect(pairWidths(120)).toEqual([59, 59])
+  expect(pairWidths(112, 0.6)).toEqual([66, 44])
+  // フル HD の dock（約 84 桁）では右が 36 桁を割るので半々
+  expect(pairWidths(84, 0.6)).toEqual([41, 41])
+  expect(ROWS[0]).toEqual({ kind: 'pair', left: ['session'], right: ['branch', 'pr', 'permissions'], leftShare: 0.6 })
 })
 
 test('配置に無いセクションは最後に全幅、概要タブの末尾に出る。タブの選択は中身のあるものから', () => {
@@ -121,7 +130,7 @@ test('全セクションが配置（行とタブ）に載っている', () => {
   }
 })
 
-test('開くときはターミナル幅の 40% を求め、/cockpit full と「全画面」ボタンは全画面で開く', async ($, on) => {
+test('開くときはターミナル幅の 40% を求め、/cockpit full は全画面で開く（ボタンは出さない）', async ($, on) => {
   const opens: { columns?: number; placement?: string }[] = []
   on('ui.open', { id: 'cockpit' }, async (_, e, next) => {
     opens.push({ columns: e.columns, placement: e.placement })
@@ -137,13 +146,10 @@ test('開くときはターミナル幅の 40% を求め、/cockpit full と「�
   await $.command.run({ command: 'cockpit', args: 'full', origin: { kind: 'composer' }, presentation: PRESENTATION })
   expect(opens.at(-1)?.placement).toBe('full')
 
-  // ターミナルの dock には「全画面」ボタン、全画面では「Esc で戻る」。Desktop にはボタンを出さない。
-  const ui = await mount($, 'terminal', 60)
-  expect((await ui.findAll({ type: 'Button' })).map(node => node.key)).toContain(FULL_KEY)
-  await ui.press({ key: FULL_KEY })
-  await ui.unmount()
-  expect(opens.at(-1)?.placement).toBe('full')
-  expect((await shown($, 'desktop', 120)).buttons).not.toContain(FULL_KEY)
+  // 「全画面」ボタンは出さない（ヘッダーのボタンは「更新」だけ）。全画面では「Esc で戻る」を添える。
+  for (const surface of ['terminal', 'desktop'] as const) {
+    expect((await shown($, surface, 120)).buttons.filter(key => !key?.startsWith('tab:'))).not.toContain('full')
+  }
 
   const full = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, placement: 'full', bodyColumns: 200 } })
   const texts = (await full.findAll({ type: 'Text' })).map(node => node.text)

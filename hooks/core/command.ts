@@ -2,7 +2,7 @@
 import type { CommandRunResult, EngineInterface } from 'claude-code'
 
 import { detectIssueScope, loadActiveIssue, parseIssueArg, saveActiveIssue } from './issue'
-import { isPaneOpen, openPane, PANE_ID } from './pane'
+import { dockColumns, isPaneOpen, openPane, PANE_ID, paneColumns } from './pane'
 import { refresh, refreshIfOpen } from './refresh'
 
 const USAGE = [
@@ -52,7 +52,18 @@ async function toggle($: EngineInterface, terminalColumns?: number): Promise<Com
   const opened = await openPane($, { terminalColumns })
   await refresh($)
 
-  return reply(opened.isPlaced ? 'Cockpit を開きました。' : `Cockpit を開きました（まだ表示されていません: ${opened.reason}）`)
+  if (!opened.isPlaced) return reply(`Cockpit を開きました（まだ表示されていません: ${opened.reason}）`)
+
+  return reply(`Cockpit を開きました。${widthNote(terminalColumns)}`)
+}
+
+/** 幅の確認用（#14、一時的）：求めた幅と、実際に描いた本文の幅。 */
+function widthNote(terminalColumns: number | undefined): string {
+  const asked = dockColumns(terminalColumns)
+  const drawn = paneColumns()
+  if (asked === undefined || drawn === null) return ''
+
+  return `（幅: ターミナル ${terminalColumns} 桁の 40% = ${asked} 桁を要求 → 本文 ${drawn} 桁）`
 }
 
 async function openFull($: EngineInterface, terminalColumns?: number): Promise<CommandRunResult> {

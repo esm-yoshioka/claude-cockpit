@@ -151,7 +151,8 @@ export function statusLine(turn: TurnLocal, now: number): string {
 
 export function countsLine(turn: TurnLocal): string {
   const files = turn.filesCapped ? `${turn.files.length} 以上` : String(turn.files.length)
-  const parts = [`エージェント ${turn.agentIds.length}`, `編集ファイル ${files}`, `エラー ${errorCount(turn)}`]
+  // 細い列でも 1 行に収まるよう、ラベルは短く。
+  const parts = [`エージェント ${turn.agentIds.length}`, `編集 ${files}`, `エラー ${errorCount(turn)}`]
   if (turn.denied > 0) parts.push(`拒否 ${turn.denied}`)
 
   return parts.join(' · ')
