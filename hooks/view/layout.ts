@@ -11,7 +11,7 @@ export type LayoutRow =
 export const ROWS: readonly LayoutRow[] = [
   // 今の状況
   { kind: 'pair', left: ['session'], right: ['branch', 'pr'] },
-  { kind: 'pair', left: ['turn'], right: ['permissions', 'checks'] },
+  { kind: 'pair', left: ['turn', 'permissions'], right: ['checks'] },
   // 作業の中身
   { kind: 'full', ids: ['tasks'] },
   { kind: 'full', ids: ['agents'] },
@@ -33,14 +33,19 @@ export const TABS: readonly LayoutTab[] = [
   { id: 'plan', label: '計画・テスト', features: ['tasks', 'checks'] },
 ]
 
-/** 1 列の最小の幅。2 列にするのは、各列がこれ以上取れるとき。ターミナルでこれ未満ならタブ表示。 */
-export const MIN_COLUMN_WIDTH = 40
+/**
+ * 1 列の最小の幅。2 列にするのは、各列がこれ以上取れるとき（ペイン 74 桁以上）。
+ * フル HD で最大化したターミナル（約 190 桁）の 40% でも 2 列になる値。
+ */
+export const MIN_COLUMN_WIDTH = 36
+/** ターミナルでペインがこれ未満ならタブ表示。 */
+export const TAB_MAX_COLUMNS = 40
 /** 列と列の間の空き。 */
 export const COLUMN_GAP = 2
 
 /** 段の表示（行を積む）か。狭いターミナルだけタブ表示にする。Desktop は狭くても段の表示（1 列）。 */
 export function isWide(surface: string, columns: number): boolean {
-  return surface !== 'terminal' || columns >= MIN_COLUMN_WIDTH
+  return surface !== 'terminal' || columns >= TAB_MAX_COLUMNS
 }
 
 /** この幅で左右 2 列にできるか。 */

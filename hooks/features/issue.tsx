@@ -262,9 +262,6 @@ function readView(viewState: CockpitJson | undefined, number: number): IssueView
   return { number, open: {} }
 }
 
-/** クローズ済みのときに添えるタイトル。 */
-const fitTitle = (title: string) => `（${title}）`
-
 const STATE_LABEL = {
   open: { text: 'オープン', color: 'success' },
   closed: { text: 'クローズ', color: 'merged' },
@@ -418,10 +415,7 @@ export const issueFeature: Feature = {
     if ('kind' in data && data.kind === 'detail' && data.state === 'closed') {
       // クローズ済みの issue は対応中から外れたものとして扱い、本文やコメントは出さない。
       return (
-        <Box flexDirection="column">
-          <Text dimColor>{`${NO_ISSUE_TEXT}（#${data.number} はクローズ済み）`}</Text>
-          <Text dimColor wrap="truncate">{fitTitle(data.title)}</Text>
-        </Box>
+        <Text dimColor wrap="truncate">{`${NO_ISSUE_TEXT}（#${data.number} はクローズ済み: ${data.title}）`}</Text>
       )
     }
     if ('kind' in data && data.kind === 'detail') return renderDetail(ui, data, { viewState, setViewState }, fitter(view.surface, view.columns))

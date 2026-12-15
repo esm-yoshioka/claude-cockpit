@@ -20,6 +20,9 @@ import {
   agentsFeature,
   AGENTS_TITLE,
   CLOSE_KEY,
+  type AgentRecord,
+  isFromEarlierTurn,
+  OLD_KEY,
   laneLabels,
   TASK_KEY,
   formatElapsed,
@@ -308,9 +311,9 @@ test('カード：モデル・種類・タスク・状態・経過時間・ト�
   for (const surface of SURFACES) {
     const shown = await shownTexts($, surface)
     expect(shown).toContain(AGENTS_TITLE)
-    expect(shown).toContain('haiku-4-5')
-    expect(shown).toContain('Explore')
-    expect(shown).toContain('general-purpose')
+    // 種類とモデルは 3 行目にまとめて薄く
+    expect(shown).toContain('Explore · haiku-4-5')
+    expect(shown.some(text => text.startsWith('general-purpose · '))).toBe(true)
     expect(shown).toContain('イベントの流れを調査')
     expect(shown.filter(text => text.includes('実行中')).length).toBe(2)
     expect(shown).toContain('1分5秒 · 12k トークン · 2 ステップ')
@@ -437,4 +440,32 @@ test('詳細の長いタスクは先頭だけ出し、ボタンで全文を開�
   await press($, 'terminal', TASK_KEY)
   shown = await shownTexts($, 'terminal', 120)
   expect(shown.some(text => text.includes('手順 20:'))).toBe(true)
+})
+
+test('前のターンで終わったエージェントは 1 行にまとめ、ボタンで開く（実行中は残す）', async ($, on) => {
+  const { clock } = setup(on)
+  await start($)
+  await $.agent.spawn(spawnInput({ description: '前のターンの調査' }))
+  await $.agent.spawn(spawnInput({ description: 'まだ動いている', tool_use_id: 'toolu_2' }))
+  await $.turn.complete(end('a1'))
+  await clock.advance(10_000)
+  // 次のメインのターン
+  await $.turn.start({ turnId: 't2', text: '次の依頼' })
+
+  for (const surface of SURFACES) {
+    const shown = await shownTexts($, surface)
+    expect(shown).toContain('まだ動いている')
+    expect(shown).not.toContain('前のターンの調査')
+    expect(shown).toContain('（完了・失敗 1 件）')
+  }
+  await press($, 'terminal', OLD_KEY)
+  expect(await shownTexts($, 'terminal')).toContain('前のターンの調査')
+})
+
+test('isFromEarlierTurn：メインのターンが始まる前に終わったものだけ', () => {
+  const agent = { status: 'done', endedAt: 100 } as AgentRecord
+  expect(isFromEarlierTurn(agent, 200)).toBe(true)
+  expect(isFromEarlierTurn(agent, 50)).toBe(false)
+  expect(isFromEarlierTurn(agent, null)).toBe(false)
+  expect(isFromEarlierTurn({ ...agent, status: 'running' }, 200)).toBe(false)
 })
