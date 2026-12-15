@@ -5,7 +5,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { CockpitFeatureState, CockpitJson, CockpitSnapshot } from '../../types'
 import { FEATURES } from '../features'
-import type { CockpitEvents, FeatureReducer } from './feature'
+import { hasReducer, runReducers } from './feature'
+import type { CockpitEvents } from './feature'
 
 export const EMPTY_SNAPSHOT: CockpitSnapshot = {
   repo: { kind: 'none', reason: 'not-git' },
@@ -75,25 +76,8 @@ export async function applyEvent<K extends keyof CockpitEvents>(
   name: K,
   e: CockpitEvents[K],
 ): Promise<void> {
-  const reducers = FEATURES.flatMap(feature => {
-    const reducer = feature.reduce?.[name] as FeatureReducer<K> | undefined
-
-    return reducer ? [{ id: feature.id, reducer }] : []
-  })
-  if (reducers.length === 0) return
+  if (!hasReducer(FEATURES, name)) return
 
   const now = await $.clock.now()
-  await update($, featureState, prev => {
-    let next = prev
-    for (const { id, reducer } of reducers) {
-      try {
-        const value = reducer(prev[id], e, now)
-        if (value !== undefined) next = { ...next, [id]: value }
-      } catch {
-        // この feature だけ今回のイベントを取りこぼす。
-      }
-    }
-
-    return next
-  })
+  await update($, featureState, prev => runReducers(FEATURES, prev, name, e, now))
 }

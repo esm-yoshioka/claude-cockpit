@@ -5,11 +5,22 @@
 //   core/repo.ts     git リポジトリ／GitHub origin／gh ログインの判定
 //   core/refresh.ts  取得して $.state に書く
 //   core/state.ts    $.state の定義と読み書き、イベントを各 feature の reducer に通す
+//   core/events.ts   エンジンのイベントを reducer に渡す形（CockpitEvents）に変換する
 //   features/        セクション本体（各 issue で追加）
 //   view/pane.tsx    $.state を読んで描画
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { runCommand } from './core/command'
+import {
+  readAgentUsage,
+  toAgentEnd,
+  toAgentStart,
+  toToolCall,
+  toToolCheck,
+  toTurnComplete,
+  toTurnStart,
+  toVcsIsolate,
+} from './core/events'
 import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } from './core/issue'
 import { PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
@@ -33,6 +44,24 @@ function refreshInBackground($: EngineInterface): void {
   refreshIfOpen($).catch(() => {
     // 取得の失敗は refresh 側で表示に反映済み。
   })
+}
+
+/**
+ * 観測だけのフック用：イベントを reducer に通す処理の失敗は握りつぶし、
+ * ツール呼び出し・権限チェック・エージェントなど本体には影響させない。
+ */
+async function observe(work: () => Promise<void>): Promise<void> {
+  try {
+    await work()
+  } catch {
+    // ペインの表示が更新されないだけ。
+  }
+}
+
+/** サブエージェントのモデルとトークン数を $.agent.list() から読んで reducer に通す。 */
+async function applyAgentUsage($: EngineInterface, agentId: string): Promise<void> {
+  const usage = await readAgentUsage($, agentId)
+  if (usage) await applyEvent($, 'agent.usage', usage)
 }
 
 export const register: Register = on => {
@@ -68,9 +97,56 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  // ここから下は各セクションの reducer にイベントを届けるための観測だけのフック。
+  // どれも next(e) の結果をそのまま返し、拒否・書き換えはしない（失敗しても .catch で next の結果を返す）。
+  on('turn.start', async ($, e, next) => {
+    const result = await next(e)
+    await observe(() => applyEvent($, 'turn.start', toTurnStart(e)))
+
+    return result
+  })
+
+  on('tool.check', async ($, e, next) => {
+    const verdict = await next(e)
+    await observe(() => applyEvent($, 'tool.check', toToolCheck(e, verdict)))
+
+    return verdict
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', async ($, e, next) => {
+    const result = await next(e)
+    await observe(() => applyEvent($, 'tool.call', toToolCall(e, result)))
+    // サブエージェントのツール呼び出しのたびに、そのエージェントのトークン数を読み直す。
+    const { agentId } = e
+    if (agentId !== undefined) await observe(() => applyAgentUsage($, agentId))
+
+    return result
+  }).catch(($, e, next) => next(e))
+
+  on('agent.spawn', async ($, e, next) => {
+    const result = await next(e)
+    const started = toAgentStart(e, result)
+    if (started) await observe(() => applyEvent($, 'agent.start', started))
+
+    return result
+  }).catch(($, e, next) => next(e))
+
+  on('vcs.isolate', async ($, e, next) => {
+    const result = await next(e)
+    await observe(() => applyEvent($, 'vcs.isolate', toVcsIsolate(e, result)))
+
+    return result
+  }).catch(($, e, next) => next(e))
+
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    await applyEvent($, 'turn.complete', e)
+    await observe(() => applyEvent($, 'turn.complete', toTurnComplete(e)))
+    // サブエージェントのターンの終了 = そのエージェントの終了（トークン数が読めなくても終了は届ける）。
+    const ended = toAgentEnd(e)
+    if (ended) {
+      await observe(() => applyAgentUsage($, ended.agentId))
+      await observe(() => applyEvent($, 'agent.end', ended))
+    }
     // 取得はフックの外（タイマー）で走らせ、ターンの終了を待たせない。
     if (e.agentId === undefined) $.clock.after(0, () => refreshInBackground($))
 

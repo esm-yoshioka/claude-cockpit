@@ -4,7 +4,8 @@ Claude Code の mod「cockpit」。ブランチ・変更ファイル・コミッ
 セッション情報・サブエージェント・権限・ターン・作業計画・テスト結果を 1 つのペインにまとめて表示します。
 CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカルセッション）の両方で描画できる要素だけを使っています。
 
-> 実装済み：基盤（#1）、ブランチ（#2）、変更ファイル（#3、Claude の編集印を除く）、コミット（#4）、PR / CI（#5）、対応中 issue の判定（#6）。
+> 実装済み：基盤（#1）、ブランチ（#2）、変更ファイル（#3、Claude の編集印を除く）、コミット（#4）、PR / CI（#5）、対応中 issue の判定（#6）、
+> サブエージェント（#9）とイベント配線。
 > 残りのセクションは issue #7〜#13 で追加していきます。進捗は #16 を参照。
 
 ## コマンド
@@ -26,6 +27,10 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 - プロンプトに `#123` があれば、最初の番号を「対応中の issue」としてリポジトリ + ブランチごとに保存します
   （プロンプトは変更しません。保存した番号はセッションを開き直しても残ります）。
 - `git` / `gh` はローカルのコマンドとして実行します。外部への通信は `gh` 経由の GitHub API だけです。
+- サブエージェントのセクションは、このセッションでサブエージェントを起動したときだけ表示します（git リポジトリでなくても出ます）。
+  エージェントごとのカード（モデル・種類・タスク・状態・経過時間・トークン数・ステップ数）を並べ、
+  ペインの幅に並びきらない数（幅 60 なら 4 件以上）になると、起動〜終了を棒で描く時間軸のレーン表示に切り替えます。
+  カード（レーンの行）を選ぶと、タスク全文・直近 3 件のツール呼び出し・回答の冒頭を開きます。
 
 ## 必要なもの
 
@@ -49,14 +54,16 @@ claude plugin test .
 ```
 .claude-plugin/plugin.json  マニフェスト（name: cockpit）
 types/index.d.ts            $.state の契約
-hooks/register.tsx          イベントの登録（session.start / command.run / prompt.submit / turn.complete / ui.render）
+hooks/register.tsx          イベントの登録（session.start / command.run / prompt.submit / turn.start / tool.check /
+                            tool.call / agent.spawn / vcs.isolate / turn.complete / ui.render）
 hooks/core/run.ts           git / gh を $.process.run で実行（失敗は短いエラー文に）
 hooks/core/repo.ts          git リポジトリ／GitHub origin／gh ログインの判定
 hooks/core/issue.ts         対応中 issue 番号の検出と保存（$.store、キーは active-issue:<owner/name>:<branch>）
 hooks/core/refresh.ts       取得して $.state に書く
 hooks/core/state.ts         $.state の定義と読み書き、イベントを各 feature の reducer に通す
+hooks/core/events.ts        エンジンのイベントを reducer に渡す形（CockpitEvents）に変換・切り詰める
 hooks/core/feature.ts       セクション（feature）の型
-hooks/features/              セクション本体（branch / files / commits / pr / issue）
+hooks/features/              セクション本体（branch / files / commits / pr / agents / issue）
 hooks/features/index.ts     セクションの一覧（表示順）
 hooks/view/pane.tsx         $.state を読んで描画
 tests/                      claude plugin test のテスト
@@ -66,7 +73,24 @@ tests/                      claude plugin test のテスト
 
 - `collect(ctx)`：定期取得。`ctx.run(argv)` で git / gh を実行する。`ctx.activeIssue` は対応中の issue 番号。例外を投げるとそのセクションだけにエラーを表示します。
 - `reduce['<event>'](prev, e, now)`：イベントから状態を組み立てる純関数（tool.call などを購読するとき）。
-  新しいイベントを購読するときは、`CockpitEvents` と `register.tsx` の `applyEvent` 呼び出しに足します。
+  結果は feature ごとに `$.state` に保存されます。1 つの reducer が例外を投げても、その feature が今回のイベントを
+  取りこぼすだけで、他の feature とツール呼び出しなど本体には影響しません。
+  新しいイベントを購読するときは、`CockpitEvents`（`core/feature.ts`）と `register.tsx` の `applyEvent` 呼び出しに足します。
+
+購読できるイベント（`CockpitEvents`。値は JSON にできる形で、長い文字列は 4000 字で切り詰め済み。`agentId` はサブエージェントの id、メインのループなら `null`）：
+
+| イベント | いつ | 主な値 |
+| --- | --- | --- |
+| `turn.start` | ターンの開始（メイン・サブエージェント） | `turnId`, `agentId`, `text` |
+| `turn.complete` | ターンの終了（メイン・サブエージェント） | エンジンの `TurnCompleteInput`（`answer` は切り詰め済み、`usage` など） |
+| `tool.check` | 権限チェックの判定 | `tool`, `toolUseId`, `agentId`, `input`, `decision`（allow / ask / deny）, `reason`, `rule` |
+| `tool.call` | ツールの実行後 | `tool`, `toolUseId`, `agentId`, `input`（ツールの引数）, `outcome`（ok / error / denied）, `text`, `result` |
+| `agent.start` | サブエージェントの起動（再開を含む） | `agentId`, `subagentType`, `description`, `prompt`, `model`, `parentAgentId`, `toolUseId`, `isResume` ほか |
+| `agent.usage` | サブエージェントのツール呼び出し後・終了時 | `agentId`, `model`, `tokens`, `contextWindow`（`$.agent.list()` の値） |
+| `agent.end` | サブエージェントの終了（その `turn.complete`） | `agentId`, `ok`, `reason`, `answer`, `durationMs` |
+| `vcs.isolate` | 作業用コピー（ワークツリー）の作成 | `name`, `from`, `for`, `agentId`, `path`, `vcs`, `branch`, `denied` |
+
+`tool.check` の `ask` のあとに人が承認したか拒否したかは届きません（承認されればその `toolUseId` の `tool.call` が続きます）。
 - `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く）。`null` を返すとセクションごと表示しません。
   折りたたみや選択中の行など表示上の状態は `viewState` に置き、Button の `onPress` から `setViewState(prev => next)` で書き換えます。
 
