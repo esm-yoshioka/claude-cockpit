@@ -1,0 +1,71 @@
+// ペインのセクション（feature）の型。各 issue のセクションはこの形で features/ に足す。
+//
+//   イベント（tool.call など）→ reduce.<event>（純関数）で featureState を更新
+//   定期取得（ペインを開いたとき・ターン終了・2 分ごと・/cockpit refresh）→ collect
+//   描画 → render（collect の結果と featureState だけを読む）
+//
+// validate の決まりで feature には $ を渡さない（$ は呼び出し箇所で $.noun.event(...) と書く）。
+// 必要な操作は CollectContext で渡す。
+import type { ElementTable, RenderElement, RenderSurface, TurnCompleteInput } from 'claude-code'
+
+import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../../types'
+import type { RunOptions, RunResult } from './run'
+
+/** feature が購読できるイベント。新しいイベントはここと register.tsx の applyEvent 呼び出しに足す。 */
+export type CockpitEvents = {
+  'turn.complete': TurnCompleteInput
+}
+
+/**
+ * イベント 1 件から、その feature の新しい状態を返す純関数。
+ * prev は前回の値（初回は undefined）、now は epoch ms。undefined を返すと変更なし。
+ */
+export type FeatureReducer<K extends keyof CockpitEvents> = (
+  prev: CockpitJson | undefined,
+  e: CockpitEvents[K],
+  now: number,
+) => CockpitJson | undefined
+
+export type CollectContext = {
+  repo: CockpitRepo
+  gh: CockpitGh
+  run: (argv: readonly string[], options?: RunOptions) => Promise<RunResult>
+}
+
+export type ViewContext = {
+  surface: RenderSurface
+  /** ペイン本体の幅（セル数）。 */
+  columns: number
+  snapshot: CockpitSnapshot
+  now: number
+}
+
+export type Feature = {
+  id: string
+  title: string
+  /** repo: git/GitHub リポジトリのときだけ出す。session: 常に出す。 */
+  scope: 'repo' | 'session'
+  /** gh のログインが必要か（未ログインなら取得も表示もしない）。 */
+  needsGh?: boolean
+  /** 定期取得。例外を投げるとこのセクションだけにエラーを出す。 */
+  collect?: (ctx: CollectContext) => Promise<CockpitJson>
+  /** イベントの購読。 */
+  reduce?: { [K in keyof CockpitEvents]?: FeatureReducer<K> }
+  /** 描画。null を返すと「内容がない」としてセクションごと出さない。 */
+  render: (ui: ElementTable, input: FeatureRenderInput, view: ViewContext) => RenderElement | null
+}
+
+export type FeatureRenderInput = {
+  /** collect の結果（未取得なら undefined）。 */
+  data: CockpitJson | undefined
+  /** reduce で組み立てた値（イベントがまだなければ undefined）。 */
+  local: CockpitJson | undefined
+}
+
+/** repo / gh の状態からこの feature を取得・表示してよいか。 */
+export function isApplicable(feature: Feature, repo: CockpitRepo, gh: CockpitGh): boolean {
+  if (feature.scope === 'repo' && repo.kind !== 'github') return false
+  if (feature.needsGh === true && gh !== 'ok') return false
+
+  return true
+}

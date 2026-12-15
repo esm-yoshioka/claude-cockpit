@@ -1,0 +1,68 @@
+// 取得の流れ：リポジトリ判定 → gh 判定 → 各 feature の collect → $.state に書く。
+import type { EngineInterface } from 'claude-code'
+
+import type { CockpitSectionResult } from '../../types'
+import { FEATURES } from '../features'
+import { isApplicable } from './feature'
+import type { CollectContext, Feature } from './feature'
+import { isPaneOpen } from './pane'
+import { detectGh, detectRepo } from './repo'
+import { errorMessage, run, shortError } from './run'
+import { saveSnapshot, setRefreshing } from './state'
+
+// 取得中に重ねて呼ばれたら、走っている取得を待つだけにする。
+let inFlight: Promise<void> | undefined
+
+export function refresh($: EngineInterface): Promise<void> {
+  inFlight ??= collectAll($).finally(() => {
+    inFlight = undefined
+  })
+
+  return inFlight
+}
+
+/** ペインを閉じている間は取得しない（2 分ごとの定期取得・ターン終了時に使う）。 */
+export async function refreshIfOpen($: EngineInterface): Promise<void> {
+  if (await isPaneOpen($)) await refresh($)
+}
+
+async function collectAll($: EngineInterface): Promise<void> {
+  await setRefreshing($, true)
+  try {
+    const repo = await detectRepo($)
+    const gh = repo.kind === 'github' ? await detectGh($) : 'unchecked'
+    const ctx: CollectContext = { repo, gh, run: (argv, options) => run($, argv, options) }
+
+    const targets = FEATURES.filter(feature => feature.collect && isApplicable(feature, repo, gh))
+    const entries = await Promise.all(
+      targets.map(async feature => [feature.id, await collectOne(feature, ctx)] as const),
+    )
+    const updatedAt = await $.clock.now()
+
+    await saveSnapshot($, { repo, gh, sections: Object.fromEntries(entries), updatedAt })
+  } catch (err) {
+    // 判定自体が想定外に失敗しても、ペイン全体は落とさずエラー 1 行にする。
+    const updatedAt = await $.clock.now()
+    await saveSnapshot($, {
+      repo: { kind: 'error', message: shortError(errorMessage(err)) },
+      gh: 'unchecked',
+      sections: {},
+      updatedAt,
+    })
+  } finally {
+    await setRefreshing($, false)
+  }
+}
+
+async function collectOne(
+  feature: Feature,
+  ctx: CollectContext,
+): Promise<CockpitSectionResult> {
+  try {
+    const data = await feature.collect!(ctx)
+
+    return { ok: true, data }
+  } catch (err) {
+    return { ok: false, error: shortError(errorMessage(err)) || '取得に失敗しました' }
+  }
+}
