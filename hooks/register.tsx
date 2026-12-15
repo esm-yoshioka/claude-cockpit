@@ -175,13 +175,13 @@ export const register: Register = on => {
     await setPaneShown($, true).catch(() => undefined)
 
     return result
-  })
+  }).catch(($, e, next) => next(e))
   on('ui.close', { id: PANE_ID }, async ($, e, next) => {
     const result = await next(e)
     await setPaneShown($, false).catch(() => undefined)
 
     return result
-  })
+  }).catch(($, e, next) => next(e))
 
   // ターミナルでは、ペインが開いている間フッターのモード表示（権限モードなど）を消す（ペイン側に集約）。
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
