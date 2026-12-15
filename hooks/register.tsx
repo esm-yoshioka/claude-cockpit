@@ -25,6 +25,7 @@ import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } fr
 import { isPaneOpen, PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
 import { applyEvent, readPaneShown, saveSessionEffort, setPaneShown } from './core/state'
+import { configureChecks } from './features/checks'
 import { renderPane } from './view/pane'
 
 const COMMAND = 'cockpit'
@@ -64,7 +65,10 @@ async function applyAgentUsage($: EngineInterface, agentId: string): Promise<voi
   if (usage) await applyEvent($, 'agent.usage', usage)
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  // テスト・ビルド（#13）：設定（userConfig）のコマンドのパターンを読み込む（設定を変えると読み込み直される）。
+  configureChecks(options)
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,

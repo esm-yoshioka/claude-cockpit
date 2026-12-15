@@ -66,6 +66,11 @@ export type CockpitToolCall = {
   outcome: 'ok' | 'error' | 'denied'
   /** モデルが読んだ結果の文字列（エラー文・拒否理由を含む。切り詰め済み）。 */
   text: string
+  /**
+   * text を切り詰めたときだけ、元の文字列の末尾（2000 字）。テストの集計行など末尾にある情報を読むため。
+   * 切り詰めていなければ無い。
+   */
+  tail?: string
   /** ツールの結果レコード（Bash なら { stdout, stderr, interrupted, ... }。切り詰め済み）。無ければ null。 */
   result: CockpitJson
 }
