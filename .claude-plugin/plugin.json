@@ -5,5 +5,19 @@
   "author": {
     "name": "esm-yoshioka"
   },
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "testCommands": {
+      "type": "string",
+      "title": "テストのコマンド",
+      "description": "テストとみなすコマンドの先頭（カンマ区切り。* は任意の文字列）。空なら既定（npm test, pytest, go test, cargo test など）。default を含めると既定に追加",
+      "default": ""
+    },
+    "buildCommands": {
+      "type": "string",
+      "title": "ビルドのコマンド",
+      "description": "ビルドとみなすコマンドの先頭（カンマ区切り。* は任意の文字列）。空なら既定（npm run build, go build, cargo build, mvn, gradle など）。default を含めると既定に追加",
+      "default": ""
+    }
+  }
 }

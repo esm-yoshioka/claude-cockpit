@@ -25,6 +25,8 @@ import type {
 
 /** 1 つの文字列の上限（文字数）。 */
 export const MAX_TEXT = 4000
+/** tool.call の text を切り詰めたときに別に残す末尾の長さ（文字数）。 */
+export const MAX_TAIL = 2000
 /** 1 つのイベントに含める文字列の合計の上限（文字数）。超えた分は "…" だけになる。 */
 const MAX_TOTAL_TEXT = 16_000
 const MAX_ITEMS = 100
@@ -101,11 +103,14 @@ export function toToolCall(e: ToolCallInput, result: ToolCallResult): CockpitToo
   }
   if (result.deny !== undefined) return { ...base, outcome: 'denied', text: capText(result.deny), result: null }
   const text = typeof result.text === 'string' ? result.text : typeof result.result === 'string' ? result.result : ''
+  // テストの集計行などは出力の末尾にあるので、切り詰めたときは末尾も別に残す。
+  const tail = text.length > MAX_TEXT ? { tail: ELLIPSIS + text.slice(-MAX_TAIL) } : {}
 
   return {
     ...base,
     outcome: result.isError === true ? 'error' : 'ok',
     text: capText(text),
+    ...tail,
     result: capJson(result.result),
   }
 }
