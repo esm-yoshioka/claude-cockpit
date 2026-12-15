@@ -51,7 +51,7 @@ export type Feature = {
   collect?: (ctx: CollectContext) => Promise<CockpitJson>
   /** イベントの購読。 */
   reduce?: { [K in keyof CockpitEvents]?: FeatureReducer<K> }
-  /** 描画。null を返すと「内容がない」としてセクションごと出さない。 */
+  /** 本文の描画（見出しは本体が描く）。null を返すと「内容がない」としてセクションごと出さない。 */
   render: (ui: ElementTable, input: FeatureRenderInput, view: ViewContext) => RenderElement | null
 }
 

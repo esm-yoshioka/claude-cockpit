@@ -4,6 +4,7 @@ import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 import type { CockpitGh, CockpitRepo, CockpitSnapshot } from '../../types'
 import { isApplicable } from '../core/feature'
 import type { ViewContext } from '../core/feature'
+import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
 import { readPaneState } from '../core/state'
 import { FEATURES } from '../features'
@@ -29,18 +30,38 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
   const now = await $.clock.now()
   const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now }
 
+  // 各セクションは「見出し + 本文」。見出しはここで描き、feature は本文だけを返す。
   const sections = FEATURES.filter(feature => isApplicable(feature, snap.repo, snap.gh)).flatMap(feature => {
     const result = snap.sections[feature.id]
+    let body: RenderElement | null
     if (result && !result.ok) {
-      return [
-        <Text key={feature.id} color="error" wrap="truncate">
-          {feature.title}: {result.error}
-        </Text>,
-      ]
+      body = (
+        <Text color="error" wrap="truncate">
+          {result.error}
+        </Text>
+      )
+    } else {
+      try {
+        body = feature.render(ui, { data: result?.data, local: featureState[feature.id] }, view)
+      } catch (err) {
+        // 1 つのセクションの描画失敗でペイン全体を落とさない。
+        body = (
+          <Text color="error" wrap="truncate">
+            表示できませんでした: {err instanceof Error ? err.message : String(err)}
+          </Text>
+        )
+      }
     }
-    const drawn = feature.render(ui, { data: result?.data, local: featureState[feature.id] }, view)
+    if (body === null) return []
 
-    return drawn === null ? [] : [drawn]
+    return [
+      <Box key={feature.id} flexDirection="column">
+        <Text bold color="claude">
+          {feature.title}
+        </Text>
+        {body}
+      </Box>,
+    ]
   })
 
   return (
@@ -96,11 +117,4 @@ function glance(snap: CockpitSnapshot): string {
   if (snap.repo.kind === 'github') return `Cockpit · ${snap.repo.slug}`
 
   return `Cockpit · ${NOT_REPO_TEXT}`
-}
-
-function formatClock(epochMs: number): string {
-  const date = new Date(epochMs)
-  const pad = (n: number) => String(n).padStart(2, '0')
-
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }

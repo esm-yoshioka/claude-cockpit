@@ -1,0 +1,95 @@
+// テスト共通：エンジンの代わり（ペインの開閉・時計・git / gh の応答）と描画の読み取り。
+import { mock } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+export const SURFACES = ['terminal', 'desktop'] as const
+
+export const PANE = {
+  plugin: 'cockpit',
+  component: 'Pane',
+  requestId: 'cockpit',
+  props: {
+    title: 'Cockpit',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+export type Reply = { exitCode: number; stdout?: string; stderr?: string } | 'missing'
+export type World = Record<string, Reply>
+
+export const GITHUB: World = {
+  'git rev-parse --show-toplevel': { exitCode: 0, stdout: '/work/repo\n' },
+  'git remote get-url origin': { exitCode: 0, stdout: 'git@github.com:octo/hello.git\n' },
+  'gh auth status --hostname github.com': { exitCode: 0 },
+}
+
+/**
+ * エンジンの代わり：ペインの開閉と git / gh の応答。
+ * world のキーは argv を空白でつないだもの。無いコマンドは終了コード 1 で失敗する。
+ * 'missing' はコマンドが起動できない（$.process.run が reject する）ことを表す。
+ */
+export function engine(on: On, world: World) {
+  const open = new Set<string>()
+  const calls: string[] = []
+
+  const clock = mock.clock(on, { now: Date.UTC(2026, 11, 16, 3, 0) })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: { command: 'cockpit' } }))
+  on('ui.open', (_, e) => {
+    open.add(e.id)
+
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', (_, e) => {
+    open.delete(e.id)
+
+    return { value: undefined }
+  })
+  on('ui.panes', () => ({
+    value: [...open].map(id => ({ id, title: 'Cockpit', isShown: true, isFocused: false, isPlaced: true })),
+  }))
+  on('process.run', (_, e) => {
+    const line = e.argv.join(' ')
+    calls.push(line)
+    const reply = world[line] ?? { exitCode: 1, stderr: `unexpected: ${line}` }
+    if (reply === 'missing') throw new Error(`spawn ${e.argv[0]} ENOENT`)
+
+    return {
+      value: {
+        exitCode: reply.exitCode,
+        stdout: reply.stdout ?? '',
+        stderr: reply.stderr ?? '',
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    }
+  })
+
+  return { open, calls, clock }
+}
+
+export type TestEngine = Parameters<TestBody>[0]
+
+/** ターミナルから打ったのと同じ形で /cockpit を実行する。 */
+export function cockpit($: TestEngine, args = '') {
+  return $.command.run({
+    command: 'cockpit',
+    args,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+}
+
+/** ペインを描画して、Text の文字列をすべて返す。 */
+export async function texts(surface: (typeof SURFACES)[number], $: TestEngine) {
+  const ui = await $.ui.mount({ ...PANE, surface })
+  const found = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+
+  return found.map(node => node.text)
+}
