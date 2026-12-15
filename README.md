@@ -1,12 +1,13 @@
 # claude-cockpit
 
 Claude Code の mod「cockpit」。ブランチ・変更ファイル・コミット・PR/CI・対応中の issue と、
-セッション情報・サブエージェント・権限・ターン・作業計画・テスト結果を 1 つのペインにまとめて表示します。
+セッション情報・サブエージェント・権限・ターン・作業計画・テスト結果・ワークツリーを 1 つのペインにまとめて表示します。
 CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカルセッション）の両方で描画できる要素だけを使っています。
 
-> 実装済み：基盤（#1）、ブランチ（#2）、変更ファイル（#3、Claude の編集印を除く）、コミット（#4）、PR / CI（#5）、
-> 対応中 issue（#6・#7）、セッション情報（#8）、サブエージェント（#9）とイベント配線。
-> 残りは #3 の編集印、#10〜#14、#17 です。進捗は #16 を参照。
+> 実装済み：基盤（#1）、ブランチ（#2）、変更ファイル（#3、Claude の編集印つき）、コミット（#4）、PR / CI（#5）、
+> 対応中 issue（#6・#7）、セッション情報（#8）、サブエージェント（#9）とイベント配線、権限チェック（#10）、
+> ターンのまとめ（#11）、作業計画（#12）、テスト・ビルド結果（#13）、ワークツリー一覧（#17）。
+> 残りはレイアウト（#14）と最終確認（#15）です。進捗は #16 を参照。
 
 ## コマンド
 
@@ -34,6 +35,27 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
   エージェントごとのカード（モデル・種類・タスク・状態・経過時間・トークン数・ステップ数）を並べ、
   ペインの幅に並びきらない数（幅 60 なら 4 件以上）になると、起動〜終了を棒で描く時間軸のレーン表示に切り替えます。
   カード（レーンの行）を選ぶと、タスク全文・直近 3 件のツール呼び出し・回答の冒頭を開きます。
+- 変更ファイルのうち、このセッションで Claude（メイン・サブエージェントとも）が Edit / Write / MultiEdit / NotebookEdit
+  したファイルに ✎ を付けます。
+- ターンのセクションは、最初のターンが始まってから表示します（git リポジトリでなくても出ます）。実行中または直前のメインのターンの
+  所要時間（実行中は現在まで。終わったら 完了／中断／エラー／応答拒否）、使ったエージェント数、編集したファイル数（重複なし）、
+  エラー数（ツールのエラー + ターン自体がエラーで終わったら 1）を出します。サブエージェントの動きは同じターンに数えます。
+  拒否された呼び出しはエラーに含めず「拒否 N」として別に出します。コストは出しません。
+- 作業計画のセクションは、Claude のタスクリスト（TodoWrite / TaskCreate・TaskUpdate・TaskList・TaskGet）があるときだけ表示します。
+  「3/7 完了・実行中: テスト追加」の要約と ☐ / ▶ / ☑ の一覧（長いときは「ほか N 件」）。サブエージェントの TodoWrite は出しません。
+- テスト・ビルドのセクションは、Claude が Bash / PowerShell でテストかビルドのコマンド（npm test、npm run build、pytest、go test、
+  cargo test、mvn、gradle、dotnet test など）を実行したときだけ表示します。種類ごとに直近の結果（成功／失敗／中断／
+  バックグラウンド実行は結果不明）と経過時間・コマンドを出し、出力の集計行から失敗件数（ビルドはエラー件数）が読めれば併記します。
+  コマンドは設定（`/config` の cockpit、または settings の `pluginConfigs.cockpit.options`）の `testCommands` / `buildCommands` で
+  変えられます：カンマ区切りのコマンドの先頭（`*` は任意の文字列。例 `just test, task test*`）。空なら既定、`default` を含めると既定に追加。
+- 権限チェックのセクションは、ツール呼び出しの ask（承認待ち）か deny が一度でもあったときに表示します。
+  「承認待ち N 件 / 拒否 N 件」（承認待ちがあれば強調）と、直近 5 件の拒否（ツール・内容・判定理由）を出します。
+  内容のトークン・パスワード・API キーなどは *** に置き換えてから保存します。
+- ワークツリーのセクションは、`git worktree list` でワークツリーが 2 つ以上あるときだけ表示します。各ワークツリーのブランチ
+  （detached HEAD・locked・prunable）、メイン／このセッションの印、未コミットの変更ファイル数と増減行数、未 push のコミット数
+  （upstream が無ければ分岐元から積んだ数に「upstream なし」を添える）、そこで作業中のサブエージェント（種類・モデル・状態）を並べます。
+  行を選ぶと、そのワークツリーの変更ファイルとコミットを開きます。調べるのは最大 10 件（このセッションとメインは必ず含める）で、
+  prunable のものは調べません。
 
 ## 必要なもの
 
@@ -67,7 +89,8 @@ hooks/core/refresh.ts       取得して $.state に書く
 hooks/core/state.ts         $.state の定義と読み書き、イベントを各 feature の reducer に通す
 hooks/core/events.ts        エンジンのイベントを reducer に渡す形（CockpitEvents）に変換・切り詰める
 hooks/core/feature.ts       セクション（feature）の型
-hooks/features/              セクション本体（session / branch / files / commits / pr / agents / issue）
+hooks/features/              セクション本体（session / turn / tasks / branch / files / commits / worktrees / pr /
+                            checks / agents / permissions / issue）
 hooks/features/index.ts     セクションの一覧（表示順）
 hooks/view/pane.tsx         $.state を読んで描画
 tests/                      claude plugin test のテスト
@@ -88,7 +111,7 @@ tests/                      claude plugin test のテスト
 | `turn.start` | ターンの開始（メイン・サブエージェント） | `turnId`, `agentId`, `text` |
 | `turn.complete` | ターンの終了（メイン・サブエージェント） | エンジンの `TurnCompleteInput`（`answer` は切り詰め済み、`usage` など） |
 | `tool.check` | 権限チェックの判定 | `tool`, `toolUseId`, `agentId`, `input`, `decision`（allow / ask / deny）, `reason`, `rule` |
-| `tool.call` | ツールの実行後 | `tool`, `toolUseId`, `agentId`, `input`（ツールの引数）, `outcome`（ok / error / denied）, `text`, `result` |
+| `tool.call` | ツールの実行後 | `tool`, `toolUseId`, `agentId`, `input`（ツールの引数）, `outcome`（ok / error / denied）, `text`, `tail`（text を切り詰めたときの末尾）, `result` |
 | `agent.start` | サブエージェントの起動（再開を含む） | `agentId`, `subagentType`, `description`, `prompt`, `model`, `parentAgentId`, `toolUseId`, `isResume` ほか |
 | `agent.usage` | サブエージェントのツール呼び出し後・終了時 | `agentId`, `model`, `tokens`, `contextWindow`（`$.agent.list()` の値） |
 | `agent.end` | サブエージェントの終了（その `turn.complete`） | `agentId`, `ok`, `reason`, `answer`, `durationMs` |

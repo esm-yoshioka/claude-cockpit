@@ -29,6 +29,11 @@ export const MAX_TEXT = 4000
 export const MAX_TAIL = 2000
 /** 1 つのイベントに含める文字列の合計の上限（文字数）。超えた分は "…" だけになる。 */
 const MAX_TOTAL_TEXT = 16_000
+/**
+ * これ以下の短い文字列（ファイルのパス・ツール名など）は、合計の上限を使い切っていても切らない。
+ * 大きな編集内容のあとに来た file_path が "…" になって、編集印などが取りこぼされないようにする。
+ */
+const MAX_SHORT_TEXT = 300
 const MAX_ITEMS = 100
 const MAX_KEYS = 50
 const MAX_DEPTH = 6
@@ -42,7 +47,7 @@ export function capText(text: string, max = MAX_TEXT): string {
 
 /**
  * 任意の値を JSON にできる形に縮める：文字列・配列・キーの数・深さを制限し、
- * 関数や undefined は落とす。文字列は合計 MAX_TOTAL_TEXT 文字まで。
+ * 関数や undefined は落とす。文字列は合計 MAX_TOTAL_TEXT 文字まで（MAX_SHORT_TEXT 以下の短いものは残す）。
  */
 export function capJson(value: unknown): CockpitJson {
   const budget = { left: MAX_TOTAL_TEXT }
@@ -54,7 +59,7 @@ function capValue(value: unknown, depth: number, budget: { left: number }): Cock
   if (value === null) return null
   switch (typeof value) {
     case 'string': {
-      const max = Math.min(MAX_TEXT, budget.left)
+      const max = value.length <= MAX_SHORT_TEXT ? value.length : Math.min(MAX_TEXT, budget.left)
       const text = capText(value, max)
       budget.left = Math.max(0, budget.left - Math.min(value.length, max))
 
