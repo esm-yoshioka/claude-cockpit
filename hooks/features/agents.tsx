@@ -269,6 +269,25 @@ type Select = (agentId: string) => void
 
 const cardKey = (id: string) => `agent:${id}`
 export const CLOSE_KEY = 'agents:close'
+/** 詳細のタスク全文を開く／折りたたむボタンの key。 */
+export const TASK_KEY = 'agents:task'
+/** 詳細のタスクを折りたたんだときに出す行数。 */
+export const TASK_PREVIEW_LINES = 8
+/** 詳細の枠線と左右の余白のぶん（列の幅から引く）。 */
+const DETAIL_INSET = 4
+
+/**
+ * レーンのラベル：全員に共通する先頭の語（"Implement" など）を省いて、見分けやすくする。
+ * 省くと空になるものがあれば省かない。
+ */
+export function laneLabels(labels: readonly string[]): string[] {
+  if (labels.length < 2) return [...labels]
+  const words = labels.map(label => label.split(/\s+/u).filter(word => word.length > 0))
+  let common = 0
+  while (words.every(list => list.length > common + 1 && list[common] === words[0]![common])) common++
+
+  return common === 0 ? [...labels] : words.map(list => list.slice(common).join(' '))
+}
 
 function card(ui: Ui, agent: AgentRecord, width: number, isSelected: boolean, now: number, select: Select): RenderElement {
   const { Box, Text, Button } = ui
@@ -342,19 +361,20 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
   const hidden = agents.length - shown.length
   const from = Math.min(...shown.map(agent => agent.startedAt))
   const to = Math.max(view.now, ...shown.map(agent => agent.endedAt ?? view.now))
-  const labelWidth = Math.min(LANE_LABEL_WIDTH, Math.floor(view.columns / 4))
+  const labelWidth = Math.min(LANE_LABEL_WIDTH, Math.floor(view.columns / 3))
+  const labels = laneLabels(shown.map(agent => agent.description || agent.type))
   // Button が左に 1 列とるぶんと、間の 2 列を引く。
   const barWidth = Math.max(MIN_BAR_WIDTH, view.columns - labelWidth - LANE_STATUS_WIDTH - 3)
 
   return (
     <Box flexDirection="column">
       <Text dimColor wrap="truncate">{`${agents.length} 件 · 時間軸 ${formatElapsed(to - from)}（左端が最初の起動、右端が現在）`}</Text>
-      {shown.map(agent => (
+      {shown.map((agent, i) => (
         <Button key={cardKey(agent.id)} plain onPress={() => select(agent.id)}>
           <Box flexDirection="row" gap={1}>
             <Box width={labelWidth} flexShrink={0}>
               <Text bold={agent.id === selected} color={agent.id === selected ? 'claude' : undefined} wrap="truncate">
-                {agent.description || agent.type}
+                {labels[i]}
               </Text>
             </Box>
             <Box flexGrow={1} flexShrink={1} minWidth={0}>
@@ -375,8 +395,21 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
   )
 }
 
-function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void, fit: (text: string) => string): RenderElement {
+type DetailOptions = {
+  now: number
+  close: () => void
+  fit: (text: string) => string
+  isTaskOpen: boolean
+  toggleTask: () => void
+}
+
+function detail(ui: Ui, agent: AgentRecord, options: DetailOptions): RenderElement {
   const { Box, Text, Button } = ui
+  const { now, close, fit } = options
+  // 長いタスク（サブエージェントへの指示文）は先頭だけ出し、ボタンで全文を開く。
+  const taskLines = fit(agent.task || agent.description || '（なし）').split('\n')
+  const isLong = taskLines.length > TASK_PREVIEW_LINES
+  const task = isLong && !options.isTaskOpen ? [...taskLines.slice(0, TASK_PREVIEW_LINES), '…'] : taskLines
 
   return (
     <Box flexDirection="column" borderStyle="single" borderColor="claude" paddingX={1}>
@@ -392,7 +425,14 @@ function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void, fit:
         {`${statusText(agent)} · ${statsLine(agent, now)}`}
       </Text>
       <Text dimColor>タスク</Text>
-      <Text wrap="wrap">{fit(agent.task || agent.description || '（なし）')}</Text>
+      <Text wrap="wrap">{task.join('\n')}</Text>
+      {isLong && (
+        <Box flexDirection="row">
+          <Button key={TASK_KEY} onPress={options.toggleTask}>
+            {options.isTaskOpen ? '折りたたむ' : `全文を表示（${taskLines.length} 行）`}
+          </Button>
+        </Box>
+      )}
       <Text dimColor>{`直近のツール呼び出し（${RECENT_TOOLS} 件まで）`}</Text>
       {agent.recent.length === 0 ? (
         <Text dimColor>なし</Text>
@@ -413,6 +453,12 @@ function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void, fit:
       )}
     </Box>
   )
+}
+
+function isTaskOpen(viewState: CockpitJson | undefined): boolean {
+  if (typeof viewState !== 'object' || viewState === null || Array.isArray(viewState)) return false
+
+  return (viewState as { taskOpen?: unknown }).taskOpen === true
 }
 
 function selectedId(viewState: CockpitJson | undefined): string | null {
@@ -437,8 +483,9 @@ export const agentsFeature: Feature = {
     const current = agents.find(agent => agent.id === selected) ?? null
     // 同じものをもう一度選ぶと閉じる。
     const select: Select = id =>
-      setViewState(prev => ({ selected: selectedId(prev) === id ? null : id }))
-    const close = () => setViewState(() => ({ selected: null }))
+      setViewState(prev => ({ selected: selectedId(prev) === id ? null : id, taskOpen: false }))
+    const close = () => setViewState(() => ({ selected: null, taskOpen: false }))
+    const toggleTask = () => setViewState(prev => ({ selected: selectedId(prev), taskOpen: !isTaskOpen(prev) }))
     const body =
       agents.length > maxCards(view.columns)
         ? lanes(ui, agents, current?.id ?? null, view, select)
@@ -447,7 +494,15 @@ export const agentsFeature: Feature = {
     return (
       <Box flexDirection="column">
         {body}
-        {current && detail(ui, current, view.now, close, fitter(view.surface, view.columns))}
+        {current &&
+          detail(ui, current, {
+            now: view.now,
+            close,
+            // 詳細は枠線と余白の内側に描くので、そのぶん狭い幅で折り返す。
+            fit: fitter(view.surface, Math.max(1, view.columns - DETAIL_INSET)),
+            isTaskOpen: isTaskOpen(viewState),
+            toggleTask,
+          })}
       </Box>
     )
   },

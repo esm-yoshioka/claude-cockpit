@@ -20,6 +20,8 @@ import {
   agentsFeature,
   AGENTS_TITLE,
   CLOSE_KEY,
+  laneLabels,
+  TASK_KEY,
   formatElapsed,
   formatTokens,
   laneBar,
@@ -346,7 +348,8 @@ test('並びきらない数になったらレーン表示に切り替える', as
     const shown = await shownTexts($, surface, 60)
     expect(shown.some(text => text.startsWith(`${limit + 1} 件 · 時間軸`))).toBe(true)
     expect(shown.some(text => text.includes('━'))).toBe(true)
-    expect(shown).toContain(`タスク ${limit + 1}`)
+    // レーンのラベルは全員に共通する先頭の語（「タスク」）を省く。
+    expect(shown).toContain(`${limit + 1}`)
     // 広いペインならカードのまま
     const wide = await shownTexts($, surface, 120)
     expect(wide.some(text => text.includes('件 · 時間軸'))).toBe(false)
@@ -409,4 +412,29 @@ test('書式：経過時間・トークン・モデル名・レーンの棒', as
   expect(laneBar(10, 20, 0, 20, 10)).toBe('·····━━━━━')
   // 一瞬で終わっても 1 文字は描く
   expect(laneBar(20, 20, 0, 20, 10)).toBe('·········━')
+})
+
+test('レーンのラベル：全員に共通する先頭の語を省く（省くと空になるなら省かない）', () => {
+  expect(laneLabels(['Implement #9 agents', 'Implement #7 issue', 'Implement #8 session'])).toEqual([
+    '#9 agents',
+    '#7 issue',
+    '#8 session',
+  ])
+  expect(laneLabels(['Explore repo', 'Explore'])).toEqual(['Explore repo', 'Explore'])
+  expect(laneLabels(['a b', 'c d'])).toEqual(['a b', 'c d'])
+  expect(laneLabels(['only one'])).toEqual(['only one'])
+})
+
+test('詳細の長いタスクは先頭だけ出し、ボタンで全文を開く（ターミナルは枠の内側の幅で折り返す）', async ($, on) => {
+  setup(on)
+  await start($)
+  const prompt = Array.from({ length: 20 }, (_, i) => `手順 ${i + 1}: ファイルを読んで、変更点を確認する。`).join('\n')
+  await $.agent.spawn(spawnInput({ prompt }))
+  await press($, 'terminal', 'agent:a1')
+
+  let shown = await shownTexts($, 'terminal', 120)
+  expect(shown.some(text => text.includes('手順 8:') && !text.includes('手順 9:'))).toBe(true)
+  await press($, 'terminal', TASK_KEY)
+  shown = await shownTexts($, 'terminal', 120)
+  expect(shown.some(text => text.includes('手順 20:'))).toBe(true)
 })
