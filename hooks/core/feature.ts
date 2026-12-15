@@ -29,6 +29,8 @@ export type FeatureReducer<K extends keyof CockpitEvents> = (
 export type CollectContext = {
   repo: CockpitRepo
   gh: CockpitGh
+  /** 対応中の issue 番号（このリポジトリ + ブランチで保存されたもの）。無ければ null。 */
+  activeIssue: number | null
   run: (argv: readonly string[], options?: RunOptions) => Promise<RunResult>
 }
 

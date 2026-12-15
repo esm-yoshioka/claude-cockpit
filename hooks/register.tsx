@@ -10,6 +10,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { runCommand } from './core/command'
+import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } from './core/issue'
 import { PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
 import { applyEvent } from './core/state'
@@ -21,6 +22,13 @@ const REFRESH_INTERVAL_MS = 2 * 60 * 1000
 // 再読み込みでは every が止まるので、ここで持つのは同じ読み込み内の二重登録よけ。
 let timer: Timer | undefined
 
+/** プロンプトで見つけた issue 番号を保存し、変わったらペインを更新する。失敗は無視する。 */
+async function rememberIssue($: EngineInterface, number: number): Promise<void> {
+  const scope = await detectIssueScope($)
+  if (scope.kind !== 'ok') return
+  if (await saveActiveIssue($, scope.slug, scope.branch, number)) await refreshIfOpen($)
+}
+
 function refreshInBackground($: EngineInterface): void {
   refreshIfOpen($).catch(() => {
     // 取得の失敗は refresh 側で表示に反映済み。
@@ -31,8 +39,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
-      description: 'Cockpit ペインを開く／閉じる（refresh で今すぐ再取得）',
-      argumentHint: '[refresh]',
+      description: 'Cockpit ペインを開く／閉じる（refresh で再取得、issue で対応中の issue を指定）',
+      argumentHint: '[refresh | issue <番号|clear>]',
     })
     timer?.cancel()
     timer = $.clock.every(REFRESH_INTERVAL_MS, () => refreshInBackground($))
@@ -44,6 +52,21 @@ export const register: Register = on => {
     text: 'Cockpit: コマンドを実行できませんでした。',
     isTextDisplayOnly: true,
   }))
+
+  // プロンプトの "#123" を対応中の issue として覚える。プロンプトは変えずにそのまま通し、
+  // 保存（git と $.store）はタイマーで後から行ってプロンプトを待たせない。
+  on('prompt.submit', async ($, e, next) => {
+    const number = isPersonPrompt(e) ? findIssueNumber(e.text) : null
+    if (number !== null) {
+      $.clock.after(0, () => {
+        rememberIssue($, number).catch(() => {
+          // 保存できなくてもプロンプトには影響させない。
+        })
+      })
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
