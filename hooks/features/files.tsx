@@ -1,11 +1,28 @@
 // 変更ファイル（#3）：git status をステージ済み／未ステージ・未追跡に分け、増減行数を添える。
-// 「このセッションで Claude が編集した」印は、tool.call をつないだあとで足す（path はリポジトリ相対で持つ）。
-import type { CockpitJson } from '../../types'
+// このセッションで Claude（メイン・サブエージェントとも）が Edit / Write / MultiEdit / NotebookEdit で
+// 成功させたファイルには印を付ける。tool.call の reducer はツールに渡されたパスを（区切りだけ揃えて）覚え、
+// 描画のときにリポジトリのルートからの相対パスに直して git の行と突き合わせる。
+import type { CockpitJson, CockpitRepo } from '../../types'
 import type { CollectContext, Feature } from '../core/feature'
 
 export const MAX_FILES_PER_GROUP = 20
 export const STAGED_LABEL = 'ステージ済み（次のコミットに入る）'
 export const UNSTAGED_LABEL = '未ステージ／未追跡'
+export const EDIT_MARK = '✎'
+export const EDIT_MARK_LEGEND = 'このセッションで Claude が編集したファイル'
+/** 覚えておく編集済みパスの数（超えたら古いものから捨てる）。 */
+export const MAX_EDITED_PATHS = 500
+
+/** ファイルを書き換えるツールと、そのパスが入る引数。 */
+const EDIT_TOOLS: Record<string, string> = {
+  Edit: 'file_path',
+  Write: 'file_path',
+  MultiEdit: 'file_path',
+  NotebookEdit: 'notebook_path',
+}
+
+/** reduce で組み立てる値：編集したファイルのパス（normalizePath 済み。古い順）。 */
+export type FilesLocal = { edited: string[] }
 
 export type StatusEntry = { xy: string; path: string; origPath: string | null }
 export type LineCounts = { added: number; deleted: number } | 'binary'
@@ -135,6 +152,98 @@ async function collect({ run }: CollectContext): Promise<CockpitJson> {
   return buildFiles(parseStatus(status.stdout), parseNumstat(staged.stdout), parseNumstat(unstaged.stdout))
 }
 
+// ---- 編集の印 ----
+
+/** Windows 形式の絶対パス（C:/... や //server/...）か。区切りは normalizePath で / に揃えたあとに見る。 */
+function isWindowsPath(path: string): boolean {
+  return /^[A-Za-z]:\//.test(path) || path.startsWith('//')
+}
+
+function isAbsolutePath(path: string): boolean {
+  return path.startsWith('/') || /^[A-Za-z]:\//.test(path)
+}
+
+/** 区切りを / に揃え、重複した / と . / .. を畳み、末尾の / を落とす。 */
+export function normalizePath(raw: string): string {
+  const path = raw.replace(/\\/g, '/')
+  const unc = path.startsWith('//')
+  const drive = /^[A-Za-z]:\//.exec(path)?.[0] ?? ''
+  const absolute = unc || drive !== '' || path.startsWith('/')
+  const rest = path.slice(drive.length)
+  const parts: string[] = []
+  for (const part of rest.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') {
+      if (parts.length > 0 && parts[parts.length - 1] !== '..') parts.pop()
+      else if (!absolute) parts.push(part)
+      continue
+    }
+    parts.push(part)
+  }
+  const joined = parts.join('/')
+  if (unc) return `//${joined}`
+  if (drive !== '') return `${drive.slice(0, 2)}/${joined}`
+
+  return absolute ? `/${joined}` : joined
+}
+
+/**
+ * 覚えたパスをリポジトリのルートからの相対パスにする（ルートの外なら null）。
+ * 相対パスはリポジトリのルートからのものとみなす。Windows 形式なら大文字小文字を区別しないので小文字にする。
+ */
+export function repoRelative(root: string, path: string): string | null {
+  const base = normalizePath(root)
+  const windows = isWindowsPath(base) || isWindowsPath(path)
+  const fold = (text: string) => (windows ? text.toLowerCase() : text)
+  if (!isAbsolutePath(path)) return path === '' || path.startsWith('../') || path === '..' ? null : fold(path)
+  const prefix = base.endsWith('/') ? base : `${base}/`
+  if (!fold(path).startsWith(fold(prefix))) return null
+  const rel = path.slice(prefix.length)
+
+  return rel === '' ? null : fold(rel)
+}
+
+function toFilesLocal(prev: CockpitJson | undefined): FilesLocal {
+  if (typeof prev === 'object' && prev !== null && !Array.isArray(prev)) {
+    const edited = (prev as { edited?: unknown }).edited
+    if (Array.isArray(edited)) return { edited: edited.filter((item): item is string => typeof item === 'string') }
+  }
+
+  return { edited: [] }
+}
+
+/** 編集したファイルのうち、git の行と突き合わせる鍵（リポジトリ相対。Windows 形式なら小文字）。 */
+function editedKeys(local: CockpitJson | undefined, repo: CockpitRepo): { keys: Set<string>; fold: boolean } {
+  const keys = new Set<string>()
+  if (repo.kind !== 'github') return { keys, fold: false }
+  const fold = isWindowsPath(normalizePath(repo.root))
+  for (const path of toFilesLocal(local).edited) {
+    const rel = repoRelative(repo.root, path)
+    if (rel !== null) keys.add(rel)
+  }
+
+  return { keys, fold }
+}
+
+const reduce: Feature['reduce'] = {
+  'tool.call': (prev, e) => {
+    if (e.outcome !== 'ok') return undefined
+    const field = EDIT_TOOLS[e.tool]
+    if (field === undefined) return undefined
+    if (typeof e.input !== 'object' || e.input === null || Array.isArray(e.input)) return undefined
+    const raw = (e.input as Record<string, CockpitJson>)[field]
+    if (typeof raw !== 'string' || raw === '') return undefined
+    const path = normalizePath(raw)
+    if (path === '') return undefined
+    const { edited } = toFilesLocal(prev)
+    // 同じパスは最新の位置に移す（上限を超えたら古いものから捨てる）。
+    if (edited[edited.length - 1] === path) return undefined
+    const next = [...edited.filter(item => item !== path), path].slice(-MAX_EDITED_PATHS)
+
+    return { edited: next }
+  },
+}
+
 function isFilesData(data: CockpitJson | undefined): data is FilesData & CockpitJson {
   return (
     typeof data === 'object' &&
@@ -159,9 +268,16 @@ export const filesFeature: Feature = {
   title: '変更ファイル',
   scope: 'repo',
   collect,
-  render(ui, { data }) {
+  reduce,
+  render(ui, { data, local }, view) {
     const { Box, Text } = ui
     if (!isFilesData(data) || (data.staged.length === 0 && data.unstaged.length === 0)) return null
+
+    const { keys, fold } = editedKeys(local, view.snapshot.repo)
+    const isEdited = (entry: FileEntry) => keys.has(fold ? entry.path.toLowerCase() : entry.path)
+    const visible = [...data.staged.slice(0, MAX_FILES_PER_GROUP), ...data.unstaged.slice(0, MAX_FILES_PER_GROUP)]
+    // 印が 1 つでも見えるときだけ、印の列と凡例を出す。
+    const hasMark = visible.some(isEdited)
 
     const group = (key: string, label: string, entries: FileEntry[]) => {
       if (entries.length === 0) return null
@@ -176,6 +292,11 @@ export const filesFeature: Feature = {
               <Box flexShrink={0} width={2}>
                 <Text color={STATUS_COLOR[entry.status] ?? 'error'}>{entry.status}</Text>
               </Box>
+              {hasMark && (
+                <Box flexShrink={0} width={1}>
+                  {isEdited(entry) && <Text color="claude">{EDIT_MARK}</Text>}
+                </Box>
+              )}
               <Box flexGrow={1} flexShrink={1} minWidth={0}>
                 <Text wrap="truncate-middle">{displayPath(entry)}</Text>
               </Box>
@@ -205,6 +326,14 @@ export const filesFeature: Feature = {
       <Box flexDirection="column" gap={1}>
         {group('staged', STAGED_LABEL, data.staged)}
         {group('unstaged', UNSTAGED_LABEL, data.unstaged)}
+        {hasMark && (
+          <Box flexDirection="row" gap={1}>
+            <Text color="claude">{EDIT_MARK}</Text>
+            <Text dimColor wrap="truncate">
+              {EDIT_MARK_LEGEND}
+            </Text>
+          </Box>
+        )}
       </Box>
     )
   },
