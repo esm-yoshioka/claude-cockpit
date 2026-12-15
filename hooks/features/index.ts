@@ -9,6 +9,7 @@ import { prFeature } from './pr'
 import { sessionFeature } from './session'
 import { tasksFeature } from './tasks'
 import { turnFeature } from './turn'
+import { worktreesFeature } from './worktrees'
 
 export const FEATURES: readonly Feature[] = [
   sessionFeature,
@@ -17,6 +18,7 @@ export const FEATURES: readonly Feature[] = [
   branchFeature,
   filesFeature,
   commitsFeature,
+  worktreesFeature,
   prFeature,
   agentsFeature,
   issueFeature,

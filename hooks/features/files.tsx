@@ -254,7 +254,7 @@ function isFilesData(data: CockpitJson | undefined): data is FilesData & Cockpit
   )
 }
 
-const STATUS_COLOR: Record<string, 'warning' | 'success' | 'error' | 'suggestion' | 'subtle'> = {
+export const STATUS_COLOR: Record<string, 'warning' | 'success' | 'error' | 'suggestion' | 'subtle'> = {
   M: 'warning',
   A: 'success',
   D: 'error',
