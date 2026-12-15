@@ -1,12 +1,12 @@
 // ペインの描画。$.state を読むだけで、書き込みはしない。
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
-import type { CockpitGh, CockpitRepo, CockpitSnapshot } from '../../types'
+import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../../types'
 import { isApplicable } from '../core/feature'
 import type { ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
-import { readPaneState } from '../core/state'
+import { readPaneState, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
@@ -17,7 +17,7 @@ export const LOADING_TEXT = '読み込み中…'
 export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const ui = $.ui.resolve(e)
   const { Box, Text, Button } = ui
-  const { snapshot: snap, isRefreshing: busy, featureState } = await readPaneState($)
+  const { snapshot: snap, isRefreshing: busy, featureState, viewState } = await readPaneState($)
 
   if (e.props.placement === 'widget') {
     return (
@@ -42,7 +42,16 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
       )
     } else {
       try {
-        body = feature.render(ui, { data: result?.data, local: featureState[feature.id] }, view)
+        const setViewState = (fn: (prev: CockpitJson | undefined) => CockpitJson) => {
+          updateViewState($, feature.id, fn).catch(() => {
+            // 書けなくても表示が切り替わらないだけ。
+          })
+        }
+        body = feature.render(
+          ui,
+          { data: result?.data, local: featureState[feature.id], viewState: viewState[feature.id], setViewState },
+          view,
+        )
       } catch (err) {
         // 1 つのセクションの描画失敗でペイン全体を落とさない。
         body = (

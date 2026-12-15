@@ -45,6 +45,8 @@ declare module 'claude-code' {
       isRefreshing: boolean
       /** イベントから各 feature が組み立てたセッション内の状態（feature id ごと）。 */
       featureState: Shaped<CockpitFeatureState>
+      /** 各 feature の表示上の状態（折りたたみ・選択中の行など。feature id ごと）。 */
+      viewState: Shaped<CockpitFeatureState>
     }
   }
 }

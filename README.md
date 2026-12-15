@@ -67,7 +67,8 @@ tests/                      claude plugin test のテスト
 - `collect(ctx)`：定期取得。`ctx.run(argv)` で git / gh を実行する。`ctx.activeIssue` は対応中の issue 番号。例外を投げるとそのセクションだけにエラーを表示します。
 - `reduce['<event>'](prev, e, now)`：イベントから状態を組み立てる純関数（tool.call などを購読するとき）。
   新しいイベントを購読するときは、`CockpitEvents` と `register.tsx` の `applyEvent` 呼び出しに足します。
-- `render(ui, { data, local }, view)`：描画。`null` を返すとセクションごと表示しません。
+- `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く）。`null` を返すとセクションごと表示しません。
+  折りたたみや選択中の行など表示上の状態は `viewState` に置き、Button の `onPress` から `setViewState(prev => next)` で書き換えます。
 
 `claude plugin validate` の決まりで、`$` は呼び出し箇所で `$.noun.event(...)` と書く必要があり、feature には渡せません。
 `$.state` の atom も、読み書きするファイル（`core/state.ts`）の中で定義します。

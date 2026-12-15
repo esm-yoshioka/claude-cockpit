@@ -62,6 +62,13 @@ export type FeatureRenderInput = {
   data: CockpitJson | undefined
   /** reduce で組み立てた値（イベントがまだなければ undefined）。 */
   local: CockpitJson | undefined
+  /** 表示上の状態（折りたたみ・選択中の行など。まだ無ければ undefined）。 */
+  viewState: CockpitJson | undefined
+  /**
+   * 表示上の状態を書き換える。Button の onPress などから呼ぶ（render の中で直接呼ばない）。
+   * 例: onPress={() => setViewState(prev => ({ ...(prev as object), expanded: true }))}
+   */
+  setViewState: (fn: (prev: CockpitJson | undefined) => CockpitJson) => void
 }
 
 /** repo / gh の状態からこの feature を取得・表示してよいか。 */

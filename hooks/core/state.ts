@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { CockpitFeatureState, CockpitSnapshot } from '../../types'
+import type { CockpitFeatureState, CockpitJson, CockpitSnapshot } from '../../types'
 import { FEATURES } from '../features'
 import type { CockpitEvents, FeatureReducer } from './feature'
 
@@ -23,21 +23,39 @@ const featureState = atom({ plugin: 'cockpit', key: 'featureState' } as const, {
   shape: 'feature-state-1',
 })
 
+const viewState = atom({ plugin: 'cockpit', key: 'viewState' } as const, {} as CockpitFeatureState, {
+  shape: 'view-state-1',
+})
+
 export type PaneState = {
   snapshot: CockpitSnapshot
   isRefreshing: boolean
   featureState: CockpitFeatureState
+  viewState: CockpitFeatureState
 }
 
 /** 描画中に読む（読んだ値が変わると描き直される）。 */
 export async function readPaneState($: EngineInterface): Promise<PaneState> {
-  const [snap, busy, local] = await Promise.all([
+  const [snap, busy, local, shown] = await Promise.all([
     read($, snapshot),
     read($, isRefreshing),
     read($, featureState),
+    read($, viewState),
   ])
 
-  return { snapshot: snap, isRefreshing: busy, featureState: local }
+  return { snapshot: snap, isRefreshing: busy, featureState: local, viewState: shown }
+}
+
+/**
+ * feature の表示上の状態を書き換える（Button の onPress などから。描画中は書けない）。
+ * 書き換えると、その値を読んでいるペインが描き直される。
+ */
+export async function updateViewState(
+  $: EngineInterface,
+  featureId: string,
+  fn: (prev: CockpitJson | undefined) => CockpitJson,
+): Promise<void> {
+  await update($, viewState, prev => ({ ...prev, [featureId]: fn(prev[featureId]) }))
 }
 
 export async function setRefreshing($: EngineInterface, value: boolean): Promise<void> {
