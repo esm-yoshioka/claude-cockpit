@@ -1,4 +1,5 @@
 // 対応中の issue（#6, #7）：番号と、gh issue view の内容（タイトル・状態・ラベル・担当者・本文・コメント・チェック項目の進捗）。
+import { formatMarkdown } from '../core/markdown'
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
@@ -30,8 +31,11 @@ const MAX_ITEM_CHARS = 200
 /** 折りたたんだときに出す行数・文字数（これを超える本文・コメントは「長い」とみなす）。 */
 const PREVIEW_LINES = 6
 const PREVIEW_CHARS = 400
+/** 折りたたんだときに出す行数（ターミナルでは折り返したあとの行）：本文とコメント。 */
+export const BODY_ROWS = 4
+export const COMMENT_ROWS = 3
 /** 最初に出すコメントの件数（残りはボタンで開く）。 */
-const SHOWN_COMMENTS = 5
+const SHOWN_COMMENTS = 3
 
 export type IssueChecklist = { done: number; total: number; unchecked: string[] }
 
@@ -258,29 +262,50 @@ function readView(viewState: CockpitJson | undefined, number: number): IssueView
   return { number, open: {} }
 }
 
+/** クローズ済みのときに添えるタイトル。 */
+const fitTitle = (title: string) => `（${title}）`
+
 const STATE_LABEL = {
   open: { text: 'オープン', color: 'success' },
   closed: { text: 'クローズ', color: 'merged' },
 } as const
 
-/** 1 つの区切り（本文・コメント）の文章。長ければ折りたたみのボタンを付ける。 */
+/**
+ * 1 つの区切り（本文・コメント）の文章。Markdown を簡単に整え、ターミナルでは列の幅で折り返してから、
+ * maxRows 行を超えていれば先頭だけ出して折りたたみのボタンを付ける。
+ */
 function foldable(
   ui: ElementTable,
-  options: { key: string; text: string; isOpen: boolean; onToggle: () => void; fit: (text: string) => string },
+  options: {
+    key: string
+    text: string
+    isOpen: boolean
+    onToggle: () => void
+    fit: (text: string) => string
+    maxRows: number
+  },
 ): RenderElement[] {
   const { Box, Text, Button } = ui
-  const short = preview(options.text)
-  const shown = options.isOpen || !short.isLong ? options.text : short.text
-  const elements: RenderElement[] = [
-    <Text key={`${options.key}-text`} wrap="wrap">
-      {options.fit(shown)}
-    </Text>,
-  ]
-  if (short.isLong) {
+  const rows = formatMarkdown(options.text).flatMap(line =>
+    options.fit(line.text).split('\n').map(text => ({ text, style: line.style })),
+  )
+  const isLong = rows.length > options.maxRows
+  const shown = isLong && !options.isOpen ? rows.slice(0, options.maxRows) : rows
+  const elements: RenderElement[] = shown.map((row, i) => (
+    <Text
+      key={`${options.key}-row-${i}`}
+      bold={row.style === 'heading'}
+      dimColor={row.style === 'code'}
+      wrap="wrap"
+    >
+      {row.text === '' ? ' ' : row.text}
+    </Text>
+  ))
+  if (isLong) {
     elements.push(
-      <Box key={`${options.key}-row`} flexDirection="row">
+      <Box key={`${options.key}-more`} flexDirection="row">
         <Button key={options.key} onPress={options.onToggle}>
-          {options.isOpen ? '折りたたむ' : '全文を表示'}
+          {options.isOpen ? '折りたたむ' : `全文を表示（${rows.length} 行）`}
         </Button>
       </Box>,
     )
@@ -337,6 +362,7 @@ function renderDetail(
           foldable(ui, {
             fit,
             key: 'issue-body',
+            maxRows: BODY_ROWS,
             text: issue.body,
             isOpen: view.open.body === true,
             onToggle: toggle('body'),
@@ -351,12 +377,13 @@ function renderDetail(
         <Text bold>{issue.commentCount === 0 ? 'コメントなし' : `コメント ${issue.commentCount} 件`}</Text>
         {comments.map(comment => (
           <Box key={`comment-${comment.id}`} flexDirection="column" marginTop={1}>
-            <Text color="subtle" wrap="truncate">
+            <Text dimColor wrap="truncate">
               {comment.createdAt === null ? comment.author : `${comment.author} · ${formatDateTime(comment.createdAt)}`}
             </Text>
             {foldable(ui, {
             fit,
               key: `issue-comment-${comment.id}`,
+              maxRows: COMMENT_ROWS,
               text: comment.isCut ? `${comment.body}…` : comment.body,
               isOpen: view.open[`comment:${comment.id}`] === true,
               onToggle: toggle(`comment:${comment.id}`),
@@ -388,6 +415,15 @@ export const issueFeature: Feature = {
     const { Box, Text } = ui
     if (!isIssueData(data)) return null
     if (data.number === null) return <Text dimColor>{NO_ISSUE_TEXT}</Text>
+    if ('kind' in data && data.kind === 'detail' && data.state === 'closed') {
+      // クローズ済みの issue は対応中から外れたものとして扱い、本文やコメントは出さない。
+      return (
+        <Box flexDirection="column">
+          <Text dimColor>{`${NO_ISSUE_TEXT}（#${data.number} はクローズ済み）`}</Text>
+          <Text dimColor wrap="truncate">{fitTitle(data.title)}</Text>
+        </Box>
+      )
+    }
     if ('kind' in data && data.kind === 'detail') return renderDetail(ui, data, { viewState, setViewState }, fitter(view.surface, view.columns))
     if ('kind' in data && data.kind === 'not-found') {
       return (

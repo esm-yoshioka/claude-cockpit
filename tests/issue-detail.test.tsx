@@ -14,6 +14,7 @@ import {
   preview,
   READ_ERROR_TEXT,
   toIssueDetail,
+  BODY_ROWS,
 } from '../hooks/features/issue'
 import { cockpit, engine, GITHUB, PANE, SURFACES, texts } from './helpers'
 import type { Reply, TestEngine, World } from './helpers'
@@ -99,18 +100,33 @@ test('タイトル・状態・ラベル・担当者・本文・チェック項�
   }
 })
 
-test('クローズ済みで、チェック項目もコメントも無ければ、進捗は出さない', async ($, on) => {
-  setup(on, issueWorld(issueJson({ state: 'CLOSED', body: '説明だけ\n- 普通の箇条書き\n- [リンク](https://example.com)' })))
+test('チェック項目もコメントも無ければ進捗は出さず、本文の Markdown は整えて出す', async ($, on) => {
+  setup(on, issueWorld(issueJson({ body: '## 説明\n説明だけ\n- 普通の箇条書き\n- [リンク](https://example.com) と `code`' })))
   await start($)
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
     expect(shown).toContain('#12 ログイン画面を直す')
-    expect(shown).toContain('クローズ')
-    expect(shown).toContain('説明だけ\n- 普通の箇条書き\n- [リンク](https://example.com)')
+    expect(shown).toContain('説明')
+    expect(shown).toContain('説明だけ')
+    expect(shown).toContain('・普通の箇条書き')
+    expect(shown).toContain('・リンク と code')
     expect(shown.some(text => text.includes('完了'))).toBe(false)
     expect(shown.some(text => text.startsWith('☐'))).toBe(false)
     expect(shown).toContain('コメントなし')
+  }
+})
+
+test('クローズ済みの issue は対応中から外れたものとして扱い、本文やコメントは出さない', async ($, on) => {
+  setup(on, issueWorld(issueJson({ state: 'CLOSED', body: '本文' })))
+  await start($)
+
+  for (const surface of SURFACES) {
+    const shown = await texts(surface, $)
+    expect(shown).toContain('対応中の issue なし（#12 はクローズ済み）')
+    expect(shown).toContain('（ログイン画面を直す）')
+    expect(shown).not.toContain('本文')
+    expect(shown.some(text => text.startsWith('コメント'))).toBe(false)
   }
 })
 
@@ -123,19 +139,21 @@ test('長い本文は折りたたみ、ボタンで開閉する', async ($, on) 
     const read = async () => (await ui.findAll({ type: 'Text' })).map(node => node.text)
 
     let shown = await read()
-    expect(shown).not.toContain(LONG_BODY)
-    expect(shown.some(text => text.startsWith('本文の 1 行目') && text.endsWith('…'))).toBe(true)
-    expect(shown.some(text => text.includes('本文の 12 行目'))).toBe(false)
+    // 先頭 BODY_ROWS 行だけ
+    expect(shown).toContain('本文の 1 行目')
+    expect(shown).toContain(`本文の ${BODY_ROWS} 行目`)
+    expect(shown).not.toContain(`本文の ${BODY_ROWS + 1} 行目`)
+    expect((await ui.find({ key: 'issue-body' }))?.text).toBe('全文を表示（12 行）')
 
     await ui.press({ key: 'issue-body' })
     shown = await read()
-    expect(shown).toContain(LONG_BODY)
+    expect(shown).toContain('本文の 12 行目')
     expect((await ui.find({ key: 'issue-body' }))?.text).toBe('折りたたむ')
 
     await ui.press({ key: 'issue-body' })
     shown = await read()
-    expect(shown).not.toContain(LONG_BODY)
-    expect((await ui.find({ key: 'issue-body' }))?.text).toBe('全文を表示')
+    expect(shown).not.toContain('本文の 12 行目')
+    expect((await ui.find({ key: 'issue-body' }))?.text).toBe('全文を表示（12 行）')
     await ui.unmount()
   }
 })
@@ -151,7 +169,7 @@ test('短い本文にはボタンを出さない', async ($, on) => {
   }
 })
 
-test('長いコメントは 1 件ずつ折りたたみ、6 件目以降はボタンで開く', async ($, on) => {
+test('長いコメントは 1 件ずつ折りたたみ、4 件目以降はボタンで開く', async ($, on) => {
   const comments = Array.from({ length: 7 }, (_, i) =>
     comment(`IC_${i + 1}`, `user${i + 1}`, `2026-12-0${i + 1}T00:00:00Z`, i === 6 ? LONG_BODY : `コメント ${i + 1}`),
   )
@@ -164,21 +182,21 @@ test('長いコメントは 1 件ずつ折りたたみ、6 件目以降はボタ
 
     let shown = await read()
     expect(shown).toContain('コメント 7 件')
-    // 新しい 5 件（7〜3）だけ
-    expect(shown).toContain('コメント 3')
-    expect(shown).not.toContain('コメント 2')
-    expect(shown).not.toContain(LONG_BODY)
-    expect((await ui.find({ key: 'issue-comments' }))?.text).toBe('ほか 2 件を表示')
+    // 新しい 3 件（7〜5）だけ
+    expect(shown).toContain('コメント 5')
+    expect(shown).not.toContain('コメント 4')
+    expect(shown).not.toContain('本文の 12 行目')
+    expect((await ui.find({ key: 'issue-comments' }))?.text).toBe('ほか 4 件を表示')
     expect(await ui.find({ key: 'issue-comment-IC_6' })).toBe(undefined)
 
     await ui.press({ key: 'issue-comment-IC_7' })
-    expect(await read()).toContain(LONG_BODY)
+    expect(await read()).toContain('本文の 12 行目')
 
     await ui.press({ key: 'issue-comments' })
     shown = await read()
     expect(shown).toContain('コメント 1')
     expect(shown).toContain('コメント 2')
-    expect((await ui.find({ key: 'issue-comments' }))?.text).toBe('最新 5 件だけ表示')
+    expect((await ui.find({ key: 'issue-comments' }))?.text).toBe('最新 3 件だけ表示')
 
     // 戻しておく（viewState はペインで共有）
     await ui.press({ key: 'issue-comments' })

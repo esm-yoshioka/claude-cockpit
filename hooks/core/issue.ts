@@ -9,14 +9,18 @@ import { run } from './run'
 // \w は ASCII だけなので「対応#12」の #12 は拾う。
 const ISSUE_REF = /(?:^|[^\w&])#(\d{1,9})\b/g
 
-/** 本文から最初の "#123" を探す。無ければ null。 */
+/**
+ * 本文の "#123" を探す。番号が 1 つだけ（同じ番号の繰り返しは可）のときだけ返し、無いか複数なら null。
+ * 「#7・#8・#9 を閉じて」のように複数の issue に触れる指示で、対応中の issue が切り替わらないようにする。
+ */
 export function findIssueNumber(text: string): number | null {
+  const numbers = new Set<number>()
   for (const match of text.matchAll(ISSUE_REF)) {
     const number = Number(match[1])
-    if (number > 0) return number
+    if (number > 0) numbers.add(number)
   }
 
-  return null
+  return numbers.size === 1 ? [...numbers][0]! : null
 }
 
 /** `/cockpit issue` の引数（"42" / "#42"）。正の整数でなければ null。 */

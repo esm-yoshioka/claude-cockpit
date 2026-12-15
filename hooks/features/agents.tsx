@@ -74,9 +74,12 @@ const MAX_CARDS_PER_ROW = 3
  * ペインには他のセクションも並ぶので、これを超える数になったらレーン表示（1 件 1 行）に切り替える。
  */
 const MAX_CARD_ROWS = 3
+/** 幅が狭くても、この数まではカードで出す（細い列では縦に積む）。 */
+export const MIN_CARDS = 8
 /** レーン表示で出す最大の件数（新しいものから。超えた分は「ほか N 件」）。 */
 const MAX_LANES = 12
-const LANE_LABEL_WIDTH = 16
+/** レーンのラベルの幅の上限（列の幅の半分まで使う）。 */
+const LANE_LABEL_WIDTH = 32
 const LANE_STATUS_WIDTH = 12
 const MIN_BAR_WIDTH = 8
 
@@ -261,7 +264,7 @@ export function cardsPerRow(columns: number): number {
 
 /** この幅でカードを並べられる最大の数。超えたらレーン表示にする。 */
 export function maxCards(columns: number): number {
-  return cardsPerRow(columns) * MAX_CARD_ROWS
+  return Math.max(MIN_CARDS, cardsPerRow(columns) * MAX_CARD_ROWS)
 }
 
 type Ui = ElementTable
@@ -361,7 +364,7 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
   const hidden = agents.length - shown.length
   const from = Math.min(...shown.map(agent => agent.startedAt))
   const to = Math.max(view.now, ...shown.map(agent => agent.endedAt ?? view.now))
-  const labelWidth = Math.min(LANE_LABEL_WIDTH, Math.floor(view.columns / 3))
+  const labelWidth = Math.min(LANE_LABEL_WIDTH, Math.floor(view.columns / 2))
   const labels = laneLabels(shown.map(agent => agent.description || agent.type))
   // Button が左に 1 列とるぶんと、間の 2 列を引く。
   const barWidth = Math.max(MIN_BAR_WIDTH, view.columns - labelWidth - LANE_STATUS_WIDTH - 3)
