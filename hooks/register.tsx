@@ -11,9 +11,9 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { runCommand } from './core/command'
 import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } from './core/issue'
-import { PANE_ID } from './core/pane'
+import { isPaneOpen, PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
-import { applyEvent } from './core/state'
+import { applyEvent, readPaneShown, saveSessionEffort, setPaneShown } from './core/state'
 import { renderPane } from './view/pane'
 
 const COMMAND = 'cockpit'
@@ -78,4 +78,43 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => renderPane($, e))
+
+  // セッション情報（#8）：直近のターンの effort を覚える（メインのターンだけ）。書き込みはタイマーで後から。
+  on('classic.Stop', async ($, e, next) => {
+    const level = e.agent_id === undefined ? e.effort?.level : undefined
+    if (level !== undefined && level.length > 0) {
+      $.clock.after(0, () => {
+        saveSessionEffort($, level).catch(() => {
+          // 覚えられなくても effort が古いままになるだけ。
+        })
+      })
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // ペインの開閉を $.state に記録する（フッターの描き直しのきっかけ）。記録の失敗で開閉は止めない。
+  on('ui.open', { id: PANE_ID }, async ($, e, next) => {
+    const result = await next(e)
+    await setPaneShown($, true).catch(() => undefined)
+
+    return result
+  })
+  on('ui.close', { id: PANE_ID }, async ($, e, next) => {
+    const result = await next(e)
+    await setPaneShown($, false).catch(() => undefined)
+
+    return result
+  })
+
+  // ターミナルでは、ペインが開いている間フッターのモード表示（権限モードなど）を消す（ペイン側に集約）。
+  on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
+    if (e.surface === 'terminal' && (await readPaneShown($)) && (await isPaneOpen($))) {
+      const { Box } = $.ui.resolve(e)
+
+      return <Box />
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
 }

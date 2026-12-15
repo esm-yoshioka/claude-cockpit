@@ -47,6 +47,10 @@ declare module 'claude-code' {
       featureState: Shaped<CockpitFeatureState>
       /** 各 feature の表示上の状態（折りたたみ・選択中の行など。feature id ごと）。 */
       viewState: Shaped<CockpitFeatureState>
+      /** 直近のターンで使われた effort（classic.Stop で記録。まだ無ければ null）。 */
+      sessionEffort: string | null
+      /** Cockpit ペインが開いているか（ui.open / ui.close で記録。フッターの表示切り替えに使う）。 */
+      isPaneShown: boolean
     }
   }
 }

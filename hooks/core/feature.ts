@@ -6,10 +6,11 @@
 //
 // validate の決まりで feature には $ を渡さない（$ は呼び出し箇所で $.noun.event(...) と書く）。
 // 必要な操作は CollectContext で渡す。
-import type { ElementTable, RenderElement, RenderSurface, TurnCompleteInput } from 'claude-code'
+import type { ElementTable, RenderElement, RenderSurface, SessionUsage, TurnCompleteInput } from 'claude-code'
 
 import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../../types'
 import type { RunOptions, RunResult } from './run'
+import type { SessionLive } from './state'
 
 /** feature が購読できるイベント。新しいイベントはここと register.tsx の applyEvent 呼び出しに足す。 */
 export type CockpitEvents = {
@@ -32,6 +33,15 @@ export type CollectContext = {
   /** 対応中の issue 番号（このリポジトリ + ブランチで保存されたもの）。無ければ null。 */
   activeIssue: number | null
   run: (argv: readonly string[], options?: RunOptions) => Promise<RunResult>
+  /** セッションの値（#8）。feature には $ を渡せないので、使う呼び出しだけを渡す。 */
+  session: {
+    /** $.session.usage({ breakdown: 'summary' })：コンテキスト（自動圧縮の位置を含む）と利用制限。 */
+    usage: () => Promise<SessionUsage>
+    /** $.session.model()：/model の表記のモデル名。 */
+    model: () => Promise<string>
+    /** settings の effortLevel（まだターンが無いときの effort の代わり）。 */
+    effortSetting: () => Promise<unknown>
+  }
 }
 
 export type ViewContext = {
@@ -40,6 +50,8 @@ export type ViewContext = {
   columns: number
   snapshot: CockpitSnapshot
   now: number
+  /** 描画中に読んだ権限モードと effort（変わるとペインが描き直される）。 */
+  live: SessionLive
 }
 
 export type Feature = {
