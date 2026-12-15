@@ -3,6 +3,7 @@ import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature, FeatureRenderInput } from '../core/feature'
+import { fitter } from '../core/wrap'
 import { formatDateTime } from '../core/format'
 
 export const NO_ISSUE_TEXT = '対応中の issue なし'
@@ -265,14 +266,14 @@ const STATE_LABEL = {
 /** 1 つの区切り（本文・コメント）の文章。長ければ折りたたみのボタンを付ける。 */
 function foldable(
   ui: ElementTable,
-  options: { key: string; text: string; isOpen: boolean; onToggle: () => void },
+  options: { key: string; text: string; isOpen: boolean; onToggle: () => void; fit: (text: string) => string },
 ): RenderElement[] {
   const { Box, Text, Button } = ui
   const short = preview(options.text)
   const shown = options.isOpen || !short.isLong ? options.text : short.text
   const elements: RenderElement[] = [
     <Text key={`${options.key}-text`} wrap="wrap">
-      {shown}
+      {options.fit(shown)}
     </Text>,
   ]
   if (short.isLong) {
@@ -292,6 +293,7 @@ function renderDetail(
   ui: ElementTable,
   issue: IssueDetail,
   { viewState, setViewState }: Pick<FeatureRenderInput, 'viewState' | 'setViewState'>,
+  fit: (text: string) => string,
 ): RenderElement {
   const { Box, Text, Button } = ui
   const view = readView(viewState, issue.number)
@@ -311,7 +313,7 @@ function renderDetail(
 
   return (
     <Box flexDirection="column">
-      <Text bold wrap="wrap">{`#${issue.number} ${issue.title}`}</Text>
+      <Text bold wrap="wrap">{fit(`#${issue.number} ${issue.title}`)}</Text>
       <Text color={state.color}>{state.text}</Text>
       {issue.labels.length > 0 && <Text wrap="truncate">{`ラベル: ${issue.labels.join(', ')}`}</Text>}
       {issue.assignees.length > 0 && <Text wrap="truncate">{`担当: ${issue.assignees.join(', ')}`}</Text>}
@@ -333,6 +335,7 @@ function renderDetail(
           <Text dimColor>本文なし</Text>
         ) : (
           foldable(ui, {
+            fit,
             key: 'issue-body',
             text: issue.body,
             isOpen: view.open.body === true,
@@ -352,6 +355,7 @@ function renderDetail(
               {comment.createdAt === null ? comment.author : `${comment.author} · ${formatDateTime(comment.createdAt)}`}
             </Text>
             {foldable(ui, {
+            fit,
               key: `issue-comment-${comment.id}`,
               text: comment.isCut ? `${comment.body}…` : comment.body,
               isOpen: view.open[`comment:${comment.id}`] === true,
@@ -380,11 +384,11 @@ export const issueFeature: Feature = {
   scope: 'repo',
   collect,
 
-  render(ui, { data, viewState, setViewState }) {
+  render(ui, { data, viewState, setViewState }, view) {
     const { Box, Text } = ui
     if (!isIssueData(data)) return null
     if (data.number === null) return <Text dimColor>{NO_ISSUE_TEXT}</Text>
-    if ('kind' in data && data.kind === 'detail') return renderDetail(ui, data, { viewState, setViewState })
+    if ('kind' in data && data.kind === 'detail') return renderDetail(ui, data, { viewState, setViewState }, fitter(view.surface, view.columns))
     if ('kind' in data && data.kind === 'not-found') {
       return (
         <Box flexDirection="column">

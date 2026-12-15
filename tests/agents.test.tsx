@@ -368,7 +368,8 @@ test('カードを選ぶと詳細（タスク全文・直近 3 件のツール�
 
     await press($, surface, 'agent:a1')
     const shown = await shownTexts($, surface)
-    expect(shown).toContain(prompt)
+    // ターミナルでは列の幅で先に改行するので、空白と改行を除いて比べる。
+    expect(shown.map(text => text.replace(/\s/g, ''))).toContain(prompt.replace(/\s/g, ''))
     expect(shown).toContain('✗ Bash  false')
     expect(shown).toContain('✓ Bash  npm test')
     expect(shown).toContain('✓ Bash  git status')

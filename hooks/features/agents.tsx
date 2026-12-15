@@ -6,6 +6,7 @@
 //   agent.usage  モデル（フォールバックで変わる）とトークン数（$.agent.list() の tokenCount）
 //   agent.end    完了／失敗と回答の冒頭
 //   turn.start   終わったエージェント（チームメイトなど）の次のターンで実行中に戻す
+import { fitter } from '../core/wrap'
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
@@ -374,7 +375,7 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
   )
 }
 
-function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void): RenderElement {
+function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void, fit: (text: string) => string): RenderElement {
   const { Box, Text, Button } = ui
 
   return (
@@ -391,7 +392,7 @@ function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void): Ren
         {`${statusText(agent)} · ${statsLine(agent, now)}`}
       </Text>
       <Text dimColor>タスク</Text>
-      <Text wrap="wrap">{agent.task || agent.description || '（なし）'}</Text>
+      <Text wrap="wrap">{fit(agent.task || agent.description || '（なし）')}</Text>
       <Text dimColor>{`直近のツール呼び出し（${RECENT_TOOLS} 件まで）`}</Text>
       {agent.recent.length === 0 ? (
         <Text dimColor>なし</Text>
@@ -405,7 +406,7 @@ function detail(ui: Ui, agent: AgentRecord, now: number, close: () => void): Ren
       <Text dimColor>回答の冒頭</Text>
       {agent.answer ? (
         <Text wrap="wrap" maxLines={4}>
-          {agent.answer}
+          {fit(agent.answer)}
         </Text>
       ) : (
         <Text dimColor>{agent.status === 'running' ? 'まだ回答はありません' : '（回答なし）'}</Text>
@@ -446,7 +447,7 @@ export const agentsFeature: Feature = {
     return (
       <Box flexDirection="column">
         {body}
-        {current && detail(ui, current, view.now, close)}
+        {current && detail(ui, current, view.now, close, fitter(view.surface, view.columns))}
       </Box>
     )
   },
