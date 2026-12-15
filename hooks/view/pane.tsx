@@ -5,6 +5,7 @@ import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../..
 import { isApplicable } from '../core/feature'
 import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
+import { openPane } from '../core/pane'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
@@ -14,6 +15,9 @@ export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
 export const GH_LOGIN_TEXT = 'gh auth login が必要'
 export const GH_MISSING_TEXT = 'gh が見つかりません（GitHub の情報は表示できません）'
 export const LOADING_TEXT = '読み込み中…'
+
+/** 全画面で開くボタンの key。 */
+export const FULL_KEY = 'full'
 
 /** 狭い表示のタブのボタンの key。 */
 export const tabKey = (id: string) => `tab:${id}`
@@ -147,6 +151,15 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
         </Text>
         <Box flexDirection="row" gap={1}>
           <Text dimColor>{statusText(snap, busy)}</Text>
+          {e.props.placement === 'full' ? (
+            <Text dimColor>Esc で戻る</Text>
+          ) : (
+            e.surface === 'terminal' && (
+              <Button key={FULL_KEY} onPress={() => openPane($, true)}>
+                全画面
+              </Button>
+            )
+          )}
           <Button key="refresh" onPress={() => refresh($)}>
             更新
           </Button>

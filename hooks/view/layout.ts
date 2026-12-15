@@ -26,8 +26,11 @@ export const TABS: readonly LayoutTab[] = [
   { id: 'plan', label: '計画・テスト', features: ['tasks', 'checks'] },
 ]
 
-/** ターミナルでこの幅（セル）以上なら広い表示。Desktop は幅によらず広い表示（狭ければ列が縦に積まれる）。 */
-export const WIDE_MIN_COLUMNS = 100
+/**
+ * ターミナルでこの幅（セル）以上なら広い表示。Desktop は幅によらず広い表示（狭ければ列が縦に積まれる）。
+ * dock はターミナル幅の 45% までなので、フル HD で最大化したターミナル（およそ 180〜210 桁）の dock でも届く値にする。
+ */
+export const WIDE_MIN_COLUMNS = 80
 /** 横に並べる列の最小の幅。これより狭くなるなら次の行に送る。 */
 export const MIN_COLUMN_WIDTH = 34
 /** 列と列の間の空き。 */
