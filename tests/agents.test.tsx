@@ -350,9 +350,9 @@ test('並びきらない数になったらレーン表示に切り替える', as
     expect(shown.some(text => text.includes('━'))).toBe(true)
     // レーンのラベルは全員に共通する先頭の語（「タスク」）を省く。
     expect(shown).toContain(`${limit + 1}`)
-    // 広いペインならカードのまま
+    // カードは横に 2 枚までなので、広いペインでも 8 件を超えればレーン
     const wide = await shownTexts($, surface, 120)
-    expect(wide.some(text => text.includes('件 · 時間軸'))).toBe(false)
+    expect(wide.some(text => text.includes('件 · 時間軸'))).toBe(true)
   }
 })
 

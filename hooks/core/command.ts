@@ -19,18 +19,22 @@ function reply(text: string): CommandRunResult {
   return { text, isTextDisplayOnly: true }
 }
 
-export async function runCommand($: EngineInterface, args: string): Promise<CommandRunResult> {
+export async function runCommand(
+  $: EngineInterface,
+  args: string,
+  terminalColumns?: number,
+): Promise<CommandRunResult> {
   const [sub = '', ...rest] = (args ?? '').trim().split(/\s+/).filter(word => word.length > 0)
 
   switch (sub) {
     case '':
-      return toggle($)
+      return toggle($, terminalColumns)
     case 'refresh':
       await refresh($)
 
       return reply('Cockpit を更新しました。')
     case 'full':
-      return openFull($)
+      return openFull($, terminalColumns)
     case 'issue':
       return issue($, rest)
     default:
@@ -38,22 +42,22 @@ export async function runCommand($: EngineInterface, args: string): Promise<Comm
   }
 }
 
-async function toggle($: EngineInterface): Promise<CommandRunResult> {
+async function toggle($: EngineInterface, terminalColumns?: number): Promise<CommandRunResult> {
   if (await isPaneOpen($)) {
     await $.ui.close({ id: PANE_ID })
 
     return reply('Cockpit を閉じました。')
   }
 
-  const opened = await openPane($)
+  const opened = await openPane($, { terminalColumns })
   await refresh($)
 
   return reply(opened.isPlaced ? 'Cockpit を開きました。' : `Cockpit を開きました（まだ表示されていません: ${opened.reason}）`)
 }
 
-async function openFull($: EngineInterface): Promise<CommandRunResult> {
+async function openFull($: EngineInterface, terminalColumns?: number): Promise<CommandRunResult> {
   const wasOpen = await isPaneOpen($)
-  await openPane($, true)
+  await openPane($, { full: true, terminalColumns })
   if (!wasOpen) await refresh($)
 
   return reply('Cockpit を全画面で開きました（Esc で元の位置に戻ります）。')

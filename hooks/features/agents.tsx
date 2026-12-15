@@ -68,7 +68,7 @@ const MAX_SUMMARY = 120
 const CARD_MIN_WIDTH = 30
 const CARD_GAP = 1
 /** 横に並べるカードの最大数。 */
-const MAX_CARDS_PER_ROW = 3
+const MAX_CARDS_PER_ROW = 2
 /**
  * カードを縦に積む最大の段数。1 枚は 5 行（枠 2 + 本文 3）なので 3 段で 15 行ほど。
  * ペインには他のセクションも並ぶので、これを超える数になったらレーン表示（1 件 1 行）に切り替える。

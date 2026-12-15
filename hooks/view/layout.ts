@@ -1,22 +1,29 @@
-// ペインの配置（#14）：広い表示は 3 段（上段・中段・下段）、狭い表示はタブで切り替える。
-// どのセクションをどこに置くかはここだけで決める。新しいセクションはここにも足す（足し忘れは下段／概要タブの末尾に出る）。
+// ペインの配置（#14）：上から「今の状況」→「作業の中身」→「コード」の順に行を積む。
+// 短い要約のセクションは左右 2 列（各列 40 桁以上取れるとき）、中身の長いセクションは全幅で列に分けない。
+// 40 桁未満のターミナルはタブで切り替える。どのセクションをどこに置くかはここだけで決める。
+// 新しいセクションはここにも足す（足し忘れは最後に全幅で出る）。
 
-/** 1 つの列：上から順に積むセクションの id。 */
-export type LayoutColumn = readonly string[]
+/** 1 行：全幅か、左右の 2 列。各側は上から積むセクションの id。 */
+export type LayoutRow =
+  | { kind: 'full'; ids: readonly string[] }
+  | { kind: 'pair'; left: readonly string[]; right: readonly string[] }
 
-/** 広い表示の 3 段。各段は横に並べる列の並び。 */
-export const TIERS: readonly (readonly LayoutColumn[])[] = [
-  // 上段：セッション情報 + ブランチ
-  [['session'], ['branch']],
-  // 中段：issue / 変更ファイル / コミット・PR/CI / サブエージェント
-  [['issue'], ['files', 'worktrees'], ['commits', 'pr'], ['agents']],
-  // 下段：作業計画 / テスト・ビルド結果 / 権限チェック / ターンのまとめ
-  [['tasks'], ['checks'], ['permissions'], ['turn']],
+export const ROWS: readonly LayoutRow[] = [
+  // 今の状況
+  { kind: 'pair', left: ['session'], right: ['branch', 'pr'] },
+  { kind: 'pair', left: ['turn'], right: ['permissions', 'checks'] },
+  // 作業の中身
+  { kind: 'full', ids: ['tasks'] },
+  { kind: 'full', ids: ['agents'] },
+  // コード
+  { kind: 'pair', left: ['files'], right: ['commits'] },
+  { kind: 'full', ids: ['worktrees'] },
+  { kind: 'full', ids: ['issue'] },
 ]
 
 export type LayoutTab = { id: string; label: string; features: readonly string[] }
 
-/** 狭い表示のタブ（左から順）。 */
+/** 狭いターミナルのタブ（左から順）。 */
 export const TABS: readonly LayoutTab[] = [
   { id: 'overview', label: '概要', features: ['session', 'branch', 'turn', 'permissions'] },
   { id: 'issue', label: 'issue', features: ['issue'] },
@@ -26,28 +33,32 @@ export const TABS: readonly LayoutTab[] = [
   { id: 'plan', label: '計画・テスト', features: ['tasks', 'checks'] },
 ]
 
-/**
- * ターミナルでこの幅（セル）以上なら広い表示。Desktop は幅によらず広い表示（狭ければ列が縦に積まれる）。
- * dock はターミナル幅の 45% までなので、フル HD で最大化したターミナル（およそ 180〜210 桁）の dock でも届く値にする。
- */
-export const WIDE_MIN_COLUMNS = 80
-/** 横に並べる列の最小の幅。これより狭くなるなら次の行に送る。 */
-export const MIN_COLUMN_WIDTH = 34
+/** 1 列の最小の幅。2 列にするのは、各列がこれ以上取れるとき。ターミナルでこれ未満ならタブ表示。 */
+export const MIN_COLUMN_WIDTH = 40
 /** 列と列の間の空き。 */
 export const COLUMN_GAP = 2
 
+/** 段の表示（行を積む）か。狭いターミナルだけタブ表示にする。Desktop は狭くても段の表示（1 列）。 */
 export function isWide(surface: string, columns: number): boolean {
-  return surface !== 'terminal' || columns >= WIDE_MIN_COLUMNS
+  return surface !== 'terminal' || columns >= MIN_COLUMN_WIDTH
 }
 
-/** 配置に載っていないセクションを最後の段（の新しい列）に足した 3 段。 */
-export function tiersFor(ids: readonly string[]): LayoutColumn[][] {
-  const placed = new Set(TIERS.flat(2))
-  const extra = ids.filter(id => !placed.has(id))
-  const tiers = TIERS.map(tier => tier.map(column => [...column]))
-  if (extra.length > 0) tiers[tiers.length - 1]!.push(...extra.map(id => [id]))
+/** この幅で左右 2 列にできるか。 */
+export function canPair(columns: number): boolean {
+  return columns >= MIN_COLUMN_WIDTH * 2 + COLUMN_GAP
+}
 
-  return tiers
+/** 2 列にしたときの 1 列の幅。 */
+export function pairWidth(columns: number): number {
+  return Math.floor((columns - COLUMN_GAP) / 2)
+}
+
+/** 配置に載っていないセクションを最後に全幅で足した行。 */
+export function rowsFor(ids: readonly string[]): LayoutRow[] {
+  const placed = new Set(ROWS.flatMap(row => (row.kind === 'full' ? row.ids : [...row.left, ...row.right])))
+  const extra = ids.filter(id => !placed.has(id))
+
+  return extra.length > 0 ? [...ROWS, { kind: 'full', ids: extra }] : [...ROWS]
 }
 
 /** 配置に載っていないセクションを概要タブの末尾に足したタブ。 */
@@ -56,24 +67,6 @@ export function tabsFor(ids: readonly string[]): LayoutTab[] {
   const extra = ids.filter(id => !placed.has(id))
 
   return TABS.map((tab, i) => (i === 0 && extra.length > 0 ? { ...tab, features: [...tab.features, ...extra] } : tab))
-}
-
-/**
- * 1 つの段の列を、幅 width に収まるよう行に分ける。
- * 1 行に並べる数は「各列が MIN_COLUMN_WIDTH 以上」になる最大の数。返すのは行ごとの列と、その行での列の幅。
- */
-export function packColumns<T>(columns: readonly T[], width: number): { columns: T[]; width: number }[] {
-  if (columns.length === 0) return []
-  const fit = Math.floor((width + COLUMN_GAP) / (MIN_COLUMN_WIDTH + COLUMN_GAP))
-  const perRow = Math.max(1, Math.min(columns.length, fit))
-  const rows: { columns: T[]; width: number }[] = []
-  for (let i = 0; i < columns.length; i += perRow) {
-    const row = columns.slice(i, i + perRow)
-    const each = Math.max(1, Math.floor((width - COLUMN_GAP * (row.length - 1)) / row.length))
-    rows.push({ columns: row, width: row.length === 1 ? width : each })
-  }
-
-  return rows
 }
 
 /** 選ばれているタブ：保存した id が中身のあるタブならそれ、でなければ中身のある最初のタブ。 */

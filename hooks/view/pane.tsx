@@ -9,7 +9,7 @@ import { openPane } from '../core/pane'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
-import { COLUMN_GAP, isWide, LAYOUT_STATE_KEY, packColumns, pickTab, savedTab, tabsFor, tiersFor } from './layout'
+import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidth, pickTab, rowsFor, savedTab, tabsFor } from './layout'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
 export const GH_LOGIN_TEXT = 'gh auth login が必要'
@@ -97,25 +97,37 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
 
   let sections: RenderElement | null
   if (isWide(e.surface, width)) {
-    // 広い表示：上段・中段・下段。中身の無いセクション・列・段は詰める。
-    const tiers = tiersFor(applicable.map(feature => feature.id))
-      .map(tier => tier.map(column => column.filter(hasBody)).filter(column => column.length > 0))
-      .filter(tier => tier.length > 0)
+    // 行を上から積む。左右の行は、2 列にできる幅で両側に中身があるときだけ並べ、
+    // 片側が空ならもう片側を全幅に、幅が足りなければ縦に積む。中身の無いセクション・行は詰める。
+    const stack = (ids: readonly string[], columns: number) => ids.filter(hasBody).map(id => section(id, columns))
+    const rows = rowsFor(applicable.map(feature => feature.id)).flatMap((row, r): RenderElement[] => {
+      if (row.kind === 'full') {
+        const ids = row.ids.filter(hasBody)
+
+        return ids.length === 0 ? [] : [<Box key={`row-${r}`} flexDirection="column" gap={1}>{stack(ids, width)}</Box>]
+      }
+      const left = row.left.filter(hasBody)
+      const right = row.right.filter(hasBody)
+      if (left.length === 0 && right.length === 0) return []
+      if (left.length === 0 || right.length === 0 || !canPair(width)) {
+        return [<Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>]
+      }
+      const half = pairWidth(width)
+
+      return [
+        <Box key={`row-${r}`} flexDirection="row" gap={COLUMN_GAP}>
+          <Box key="left" flexDirection="column" gap={1} width={half} flexShrink={1}>
+            {stack(left, half)}
+          </Box>
+          <Box key="right" flexDirection="column" gap={1} width={half} flexShrink={1}>
+            {stack(right, half)}
+          </Box>
+        </Box>,
+      ]
+    })
     sections = (
       <Box flexDirection="column" gap={1}>
-        {tiers.map((tier, t) => (
-          <Box key={`tier-${t}`} flexDirection="column" gap={1}>
-            {packColumns(tier, width).map((row, r) => (
-              <Box key={`row-${t}-${r}`} flexDirection="row" gap={COLUMN_GAP}>
-                {row.columns.map(column => (
-                  <Box key={`col-${column[0]}`} flexDirection="column" gap={1} width={row.width} flexShrink={1}>
-                    {column.map(id => section(id, row.width))}
-                  </Box>
-                ))}
-              </Box>
-            ))}
-          </Box>
-        ))}
+        {rows}
       </Box>
     )
   } else {
@@ -155,7 +167,7 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
             <Text dimColor>Esc で戻る</Text>
           ) : (
             e.surface === 'terminal' && (
-              <Button key={FULL_KEY} onPress={() => openPane($, true)}>
+              <Button key={FULL_KEY} onPress={() => openPane($, { full: true })}>
                 全画面
               </Button>
             )

@@ -1,10 +1,10 @@
-// レイアウト（#14）：広い表示は 3 段、狭いターミナルはタブ。中身の無いセクション・タブは出さない。
+// レイアウト（#14）：行を上から積み、短い要約は左右 2 列、長いセクションは全幅。40 桁未満のターミナルはタブ。
 import { expect, test } from 'claude-code/testing'
 
 import { FEATURES } from '../hooks/features'
-import { DOCK_COLUMNS } from '../hooks/core/pane'
+import { dockColumns } from '../hooks/core/pane'
 import { FULL_KEY, tabKey } from '../hooks/view/pane'
-import { COLUMN_GAP, MIN_COLUMN_WIDTH, packColumns, pickTab, TABS, tabsFor, TIERS, tiersFor } from '../hooks/view/layout'
+import { canPair, MIN_COLUMN_WIDTH, pairWidth, pickTab, ROWS, rowsFor, TABS, tabsFor } from '../hooks/view/layout'
 import { cockpit, engine, GITHUB, PANE } from './helpers'
 import type { TestEngine } from './helpers'
 
@@ -19,9 +19,11 @@ const WORLD = {
   'git diff --numstat -z': { exitCode: 0, stdout: '1\t0\ta.ts\0' },
 }
 
+const PRESENTATION = { isFullscreen: true, columns: 200 }
+
 async function start($: TestEngine) {
   await $.session.start({ cwd: '/work/repo', surface: 'terminal', isInteractive: true })
-  await cockpit($)
+  await $.command.run({ command: 'cockpit', args: '', origin: { kind: 'composer' }, presentation: PRESENTATION })
 }
 
 async function mount($: TestEngine, surface: 'terminal' | 'desktop', columns: number) {
@@ -42,70 +44,67 @@ function order(texts: string[]): string[] {
   return texts.flatMap(text => FEATURES.filter(feature => feature.title === text).map(feature => feature.id))
 }
 
-test('広い表示：上段（セッション・ブランチ）→ 中段 → 下段の順に並べ、タブは出さない', async ($, on) => {
+const ROW_ORDER = ROWS.flatMap(row => (row.kind === 'full' ? row.ids : [...row.left, ...row.right]))
+
+test('段の表示：行の順（今の状況 → 作業の中身 → コード）に並べ、タブは出さない（2 列でも 1 列でも）', async ($, on) => {
   engine(on, WORLD)
   await start($)
   for (const surface of ['terminal', 'desktop'] as const) {
-    const { texts, buttons } = await shown($, surface, 160)
-    const ids = order(texts)
-    const expected = TIERS.flat(2).filter(id => ids.includes(id))
-    expect(ids).toEqual(expected)
-    expect(ids).toContain('branch')
-    expect(ids).toContain('files')
-    expect(buttons.some(key => key?.startsWith('tab:'))).toBe(false)
+    for (const columns of [120, 60]) {
+      const { texts, buttons } = await shown($, surface, columns)
+      const ids = order(texts)
+      expect(ids).toEqual(ROW_ORDER.filter(id => ids.includes(id)))
+      expect(ids).toContain('branch')
+      expect(ids).toContain('files')
+      expect(buttons.some(key => key?.startsWith('tab:'))).toBe(false)
+    }
   }
 })
 
-test('Desktop は狭くても段の表示（列が縦に積まれる）', async ($, on) => {
+test('Desktop は狭くてもタブにしない', async ($, on) => {
   engine(on, WORLD)
   await start($)
-  const { texts, buttons } = await shown($, 'desktop', 50)
+  const { texts, buttons } = await shown($, 'desktop', 30)
   expect(order(texts)).toContain('files')
-  expect(order(texts)).toContain('branch')
   expect(buttons.some(key => key?.startsWith('tab:'))).toBe(false)
 })
 
-test('狭いターミナル：タブで切り替える（最初は概要）', async ($, on) => {
+test('40 桁未満のターミナル：タブで切り替える（最初は概要）', async ($, on) => {
   engine(on, WORLD)
   await start($)
-  let { texts, buttons, labels } = await shown($, 'terminal', 60)
+  let { texts, buttons, labels } = await shown($, 'terminal', 30)
   expect(buttons).toContain(tabKey('overview'))
   expect(buttons).toContain(tabKey('code'))
   expect(labels).toContain('[概要]')
   expect(texts).toContain(title('branch'))
   expect(texts).not.toContain(title('files'))
 
-  const ui = await mount($, 'terminal', 60)
+  const ui = await mount($, 'terminal', 30)
   await ui.press({ key: tabKey('code') })
   await ui.unmount()
-  ;({ texts, labels } = await shown($, 'terminal', 60))
+  ;({ texts, labels } = await shown($, 'terminal', 30))
   expect(labels).toContain('[ファイル・コミット]')
   expect(texts).toContain(title('files'))
   expect(texts).toContain(title('commits'))
   expect(texts).not.toContain(title('branch'))
 })
 
-test('狭いターミナル：中身の無いタブは出さない', async ($, on) => {
+test('40 桁未満のターミナル：中身の無いタブは出さない', async ($, on) => {
   engine(on, WORLD)
   await start($)
-  const { buttons } = await shown($, 'terminal', 60)
-  // サブエージェント・作業計画／テストはまだ何も無い。
+  const { buttons } = await shown($, 'terminal', 30)
   expect(buttons).not.toContain(tabKey('agents'))
   expect(buttons).not.toContain(tabKey('plan'))
 })
 
-test('packColumns：最小幅を割らない数ずつ行に分け、列の幅を決める', () => {
-  expect(packColumns(['a', 'b', 'c', 'd'], 160)).toEqual([{ columns: ['a', 'b', 'c', 'd'], width: 38 }])
-  const narrow = packColumns(['a', 'b', 'c', 'd'], 100)
-  expect(narrow.map(row => row.columns)).toEqual([['a', 'b'], ['c', 'd']])
-  expect(narrow[0]!.width).toBeGreaterThanOrEqual(MIN_COLUMN_WIDTH)
-  expect(narrow[0]!.width * 2 + COLUMN_GAP).toBeLessThanOrEqual(100)
-  expect(packColumns(['a'], 50)).toEqual([{ columns: ['a'], width: 50 }])
-  expect(packColumns([], 100)).toEqual([])
+test('2 列にするのは各列が 40 桁以上取れるときだけ', () => {
+  expect(canPair(MIN_COLUMN_WIDTH * 2 + 1)).toBe(false)
+  expect(canPair(MIN_COLUMN_WIDTH * 2 + 2)).toBe(true)
+  expect(pairWidth(120)).toBe(59)
 })
 
-test('配置に無いセクションは下段／概要タブの末尾に出る。タブの選択は中身のあるものから', () => {
-  expect(tiersFor(['session', 'extra']).at(-1)!.at(-1)).toEqual(['extra'])
+test('配置に無いセクションは最後に全幅、概要タブの末尾に出る。タブの選択は中身のあるものから', () => {
+  expect(rowsFor(['session', 'extra']).at(-1)).toEqual({ kind: 'full', ids: ['extra'] })
   expect(tabsFor(['extra'])[0]!.features).toContain('extra')
   const visible = TABS.filter(tab => tab.id !== 'overview')
   expect(pickTab(visible, 'overview')?.id).toBe(visible[0]!.id)
@@ -113,16 +112,16 @@ test('配置に無いセクションは下段／概要タブの末尾に出る�
   expect(pickTab([], 'pr')).toBe(null)
 })
 
-test('全セクションが配置（段とタブ）に載っている', () => {
-  const inTiers = new Set(TIERS.flat(2))
+test('全セクションが配置（行とタブ）に載っている', () => {
+  const inRows = new Set(ROW_ORDER)
   const inTabs = new Set(TABS.flatMap(tab => tab.features))
   for (const feature of FEATURES) {
-    expect(inTiers.has(feature.id)).toBe(true)
+    expect(inRows.has(feature.id)).toBe(true)
     expect(inTabs.has(feature.id)).toBe(true)
   }
 })
 
-test('開くときは dock の幅を広めに求め、/cockpit full と「全画面」ボタンは全画面で開く', async ($, on) => {
+test('開くときはターミナル幅の 40% を求め、/cockpit full と「全画面」ボタンは全画面で開く', async ($, on) => {
   const opens: { columns?: number; placement?: string }[] = []
   on('ui.open', { id: 'cockpit' }, async (_, e, next) => {
     opens.push({ columns: e.columns, placement: e.placement })
@@ -131,14 +130,11 @@ test('開くときは dock の幅を広めに求め、/cockpit full と「全画
   })
   engine(on, WORLD)
   await start($)
-  expect(opens[0]).toEqual({ columns: DOCK_COLUMNS, placement: undefined })
+  expect(opens[0]).toEqual({ columns: 80, placement: undefined })
+  expect(dockColumns(undefined)).toBe(undefined)
+  expect(dockColumns(50)).toBe(24)
 
-  await $.command.run({
-    command: 'cockpit',
-    args: 'full',
-    origin: { kind: 'composer' },
-    presentation: { isFullscreen: true, columns: 200 },
-  })
+  await $.command.run({ command: 'cockpit', args: 'full', origin: { kind: 'composer' }, presentation: PRESENTATION })
   expect(opens.at(-1)?.placement).toBe('full')
 
   // ターミナルの dock には「全画面」ボタン、全画面では「Esc で戻る」。Desktop にはボタンを出さない。

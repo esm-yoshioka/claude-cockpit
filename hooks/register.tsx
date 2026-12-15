@@ -81,7 +81,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: COMMAND }, async ($, e) => runCommand($, e.args)).catch(() => ({
+  on('command.run', { command: COMMAND }, async ($, e) => runCommand($, e.args, e.presentation?.columns)).catch(() => ({
     text: 'Cockpit: コマンドを実行できませんでした。',
     isTextDisplayOnly: true,
   }))
