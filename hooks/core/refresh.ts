@@ -46,7 +46,17 @@ async function collectAll($: EngineInterface): Promise<void> {
       repo.kind === 'github'
         ? await Promise.all([detectGh($), readActiveIssue($, repo)])
         : (['unchecked', null] as const)
-    const ctx: CollectContext = { repo, gh, activeIssue, run: (argv, options) => run($, argv, options) }
+    const ctx: CollectContext = {
+      repo,
+      gh,
+      activeIssue,
+      run: (argv, options) => run($, argv, options),
+      session: {
+        usage: () => $.session.usage({ breakdown: 'summary' }),
+        model: () => $.session.model(),
+        effortSetting: () => $.settings.read({ key: 'effortLevel' }),
+      },
+    }
 
     const targets = FEATURES.filter(feature => feature.collect && isApplicable(feature, repo, gh))
     const entries = await Promise.all(

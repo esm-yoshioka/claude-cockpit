@@ -6,7 +6,7 @@ import { isApplicable } from '../core/feature'
 import type { ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
-import { readPaneState, updateViewState } from '../core/state'
+import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
@@ -27,8 +27,8 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
     )
   }
 
-  const now = await $.clock.now()
-  const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now }
+  const [now, live] = await Promise.all([$.clock.now(), readSessionLive($)])
+  const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
 
   // 各セクションは「見出し + 本文」。見出しはここで描き、feature は本文だけを返す。
   const sections = FEATURES.filter(feature => isApplicable(feature, snap.repo, snap.gh)).flatMap(feature => {

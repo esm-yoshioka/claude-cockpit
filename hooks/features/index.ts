@@ -5,8 +5,10 @@ import { commitsFeature } from './commits'
 import { filesFeature } from './files'
 import { issueFeature } from './issue'
 import { prFeature } from './pr'
+import { sessionFeature } from './session'
 
 export const FEATURES: readonly Feature[] = [
+  sessionFeature,
   branchFeature,
   filesFeature,
   commitsFeature,

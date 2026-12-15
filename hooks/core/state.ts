@@ -97,3 +97,36 @@ export async function applyEvent<K extends keyof CockpitEvents>(
     return next
   })
 }
+
+// セッション情報（#8）：effort とペインの開閉。権限モードはエンジンの値（engine.mode）を読む。
+const sessionEffort = atom({ plugin: 'cockpit', key: 'sessionEffort' } as const, null as string | null)
+const isPaneShown = atom({ plugin: 'cockpit', key: 'isPaneShown' } as const, false)
+const engineMode = { plugin: 'engine', key: 'mode' } as const
+
+/** 描画中に読む、変わるとすぐ描き直したい値（読んだ値が変わると描き直される）。 */
+export type SessionLive = {
+  /** 権限モード（settings の綴り：default / acceptEdits / plan …）。読めなければ null。 */
+  mode: string | null
+  /** 直近のターンの effort。まだ無ければ null。 */
+  effort: string | null
+}
+
+export async function readSessionLive($: EngineInterface): Promise<SessionLive> {
+  const [mode, effort] = await Promise.all([read($, engineMode), read($, sessionEffort)])
+
+  return { mode: typeof mode === 'string' && mode.length > 0 ? mode : null, effort }
+}
+
+/** 値が変わったときだけ書く（同じ値で描き直さない）。 */
+export async function saveSessionEffort($: EngineInterface, value: string): Promise<void> {
+  if ((await read($, sessionEffort)) !== value) await update($, sessionEffort, () => value)
+}
+
+/** 描画中に読む（開閉で描き直される）。 */
+export async function readPaneShown($: EngineInterface): Promise<boolean> {
+  return read($, isPaneShown)
+}
+
+export async function setPaneShown($: EngineInterface, value: boolean): Promise<void> {
+  if ((await read($, isPaneShown)) !== value) await update($, isPaneShown, () => value)
+}

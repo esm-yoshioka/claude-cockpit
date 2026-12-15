@@ -4,7 +4,7 @@ Claude Code の mod「cockpit」。ブランチ・変更ファイル・コミッ
 セッション情報・サブエージェント・権限・ターン・作業計画・テスト結果を 1 つのペインにまとめて表示します。
 CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカルセッション）の両方で描画できる要素だけを使っています。
 
-> 実装済み：基盤（#1）、ブランチ（#2）、変更ファイル（#3、Claude の編集印を除く）、コミット（#4）、PR / CI（#5）、対応中 issue の判定（#6）。
+> 実装済み：基盤（#1）、ブランチ（#2）、変更ファイル（#3、Claude の編集印を除く）、コミット（#4）、PR / CI（#5）、対応中 issue の判定（#6）、セッション情報（#8）。
 > 残りのセクションは issue #7〜#13 で追加していきます。進捗は #16 を参照。
 
 ## コマンド
@@ -22,6 +22,9 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 - 作業ディレクトリが git リポジトリで、`origin` が GitHub のときだけ git/GitHub 系のセクションを表示します。
   それ以外のフォルダでは「git/GitHub リポジトリではありません」と 1 行表示します。
 - `gh` に未ログインのときは「gh auth login が必要」と表示します。
+- セッション情報（モデル・effort・権限モード・コンテキスト・利用制限）はリポジトリの外でも表示します。
+  コンテキストは自動圧縮が始まる位置を 100% とします。effort は直近のターンの値（ターン前は settings の `effortLevel`）。
+  ターミナルでは、ペインが開いている間フッターのモード表示（`SessionMode`）を消し、閉じると戻します。
 - 取得するタイミング：ペインを開いたとき、各ターンの終了時、2 分ごと（ペインを閉じている間は取得しない）、`/cockpit refresh`。
 - プロンプトに `#123` があれば、最初の番号を「対応中の issue」としてリポジトリ + ブランチごとに保存します
   （プロンプトは変更しません。保存した番号はセッションを開き直しても残ります）。
@@ -56,7 +59,7 @@ hooks/core/issue.ts         対応中 issue 番号の検出と保存（$.store�
 hooks/core/refresh.ts       取得して $.state に書く
 hooks/core/state.ts         $.state の定義と読み書き、イベントを各 feature の reducer に通す
 hooks/core/feature.ts       セクション（feature）の型
-hooks/features/              セクション本体（branch / files / commits / pr / issue）
+hooks/features/              セクション本体（session / branch / files / commits / pr / issue）
 hooks/features/index.ts     セクションの一覧（表示順）
 hooks/view/pane.tsx         $.state を読んで描画
 tests/                      claude plugin test のテスト
