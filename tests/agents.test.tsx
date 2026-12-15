@@ -1,4 +1,6 @@
 // サブエージェント（#9）とイベント配線のテスト。
+import { tabKey } from '../hooks/view/pane'
+import { isWide } from '../hooks/view/layout'
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo, AgentSpawnInput, On, ToolCallInput } from 'claude-code'
 
@@ -102,6 +104,11 @@ async function start($: TestEngine) {
 /** ペインを描画して Text の文字列を返す（幅を指定できる）。 */
 async function shownTexts($: TestEngine, surface: (typeof SURFACES)[number], columns = 60) {
   const ui = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: columns } })
+  // 狭いターミナルはタブ表示なので、エージェントのタブを選んでから読む（選んだタブは覚えられる）。
+  if (!isWide(surface, columns)) {
+    const tabs = await ui.findAll({ type: 'Button' })
+    if (tabs.some(node => node.key === tabKey('agents'))) await ui.press({ key: tabKey('agents') })
+  }
   const found = await ui.findAll({ type: 'Text' })
   await ui.unmount()
 

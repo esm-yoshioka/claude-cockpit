@@ -12,7 +12,7 @@ export const PANE = {
   props: {
     title: 'Cockpit',
     isFocused: false,
-    bodyColumns: 60,
+    bodyColumns: 120,
     placement: 'dock',
     scroll: { offset: 0, bodyRows: 30 },
     view: {},

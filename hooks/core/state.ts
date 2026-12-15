@@ -79,7 +79,8 @@ export async function applyEvent<K extends keyof CockpitEvents>(
   if (!hasReducer(FEATURES, name)) return
 
   const now = await $.clock.now()
-  await update($, featureState, prev => runReducers(FEATURES, prev, name, e, now))
+  // 会話とともに残す：再開・巻き戻しでは戻り、/clear では消える（作業計画・エージェントなどが前の会話から持ち越されない）。
+  await update($, featureState, prev => runReducers(FEATURES, prev, name, e, now), { lasts: 'transcript' })
 }
 
 // セッション情報（#8）：effort とペインの開閉。権限モードはエンジンの値（engine.mode）を読む。
