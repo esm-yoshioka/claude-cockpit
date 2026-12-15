@@ -2,7 +2,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { FEATURES } from '../hooks/features'
-import { tabKey } from '../hooks/view/pane'
+import { DOCK_COLUMNS } from '../hooks/core/pane'
+import { FULL_KEY, tabKey } from '../hooks/view/pane'
 import { COLUMN_GAP, MIN_COLUMN_WIDTH, packColumns, pickTab, TABS, tabsFor, TIERS, tiersFor } from '../hooks/view/layout'
 import { cockpit, engine, GITHUB, PANE } from './helpers'
 import type { TestEngine } from './helpers'
@@ -119,4 +120,37 @@ test('全セクションが配置（段とタブ）に載っている', () => {
     expect(inTiers.has(feature.id)).toBe(true)
     expect(inTabs.has(feature.id)).toBe(true)
   }
+})
+
+test('開くときは dock の幅を広めに求め、/cockpit full と「全画面」ボタンは全画面で開く', async ($, on) => {
+  const opens: { columns?: number; placement?: string }[] = []
+  on('ui.open', { id: 'cockpit' }, async (_, e, next) => {
+    opens.push({ columns: e.columns, placement: e.placement })
+
+    return next(e)
+  })
+  engine(on, WORLD)
+  await start($)
+  expect(opens[0]).toEqual({ columns: DOCK_COLUMNS, placement: undefined })
+
+  await $.command.run({
+    command: 'cockpit',
+    args: 'full',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 200 },
+  })
+  expect(opens.at(-1)?.placement).toBe('full')
+
+  // ターミナルの dock には「全画面」ボタン、全画面では「Esc で戻る」。Desktop にはボタンを出さない。
+  const ui = await mount($, 'terminal', 60)
+  expect((await ui.findAll({ type: 'Button' })).map(node => node.key)).toContain(FULL_KEY)
+  await ui.press({ key: FULL_KEY })
+  await ui.unmount()
+  expect(opens.at(-1)?.placement).toBe('full')
+  expect((await shown($, 'desktop', 120)).buttons).not.toContain(FULL_KEY)
+
+  const full = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, placement: 'full', bodyColumns: 200 } })
+  const texts = (await full.findAll({ type: 'Text' })).map(node => node.text)
+  await full.unmount()
+  expect(texts).toContain('Esc で戻る')
 })

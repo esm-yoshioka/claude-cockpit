@@ -1,14 +1,15 @@
-// /cockpit [refresh | issue <番号|clear>]
+// /cockpit [refresh | full | issue <番号|clear>]
 import type { CommandRunResult, EngineInterface } from 'claude-code'
 
 import { detectIssueScope, loadActiveIssue, parseIssueArg, saveActiveIssue } from './issue'
-import { isPaneOpen, PANE_ID, PANE_TITLE } from './pane'
+import { isPaneOpen, openPane, PANE_ID } from './pane'
 import { refresh, refreshIfOpen } from './refresh'
 
 const USAGE = [
   '使い方:',
   '  /cockpit          ペインを開く／閉じる',
   '  /cockpit refresh  今すぐ再取得',
+  '  /cockpit full     全画面で開く（Esc で元に戻る）',
   '  /cockpit issue <番号>  対応中の issue を指定（#123 も可）',
   '  /cockpit issue clear  対応中の issue を解除',
   '  /cockpit issue        対応中の issue を表示',
@@ -28,6 +29,8 @@ export async function runCommand($: EngineInterface, args: string): Promise<Comm
       await refresh($)
 
       return reply('Cockpit を更新しました。')
+    case 'full':
+      return openFull($)
     case 'issue':
       return issue($, rest)
     default:
@@ -42,10 +45,18 @@ async function toggle($: EngineInterface): Promise<CommandRunResult> {
     return reply('Cockpit を閉じました。')
   }
 
-  const opened = await $.ui.open({ id: PANE_ID, title: PANE_TITLE })
+  const opened = await openPane($)
   await refresh($)
 
   return reply(opened.isPlaced ? 'Cockpit を開きました。' : `Cockpit を開きました（まだ表示されていません: ${opened.reason}）`)
+}
+
+async function openFull($: EngineInterface): Promise<CommandRunResult> {
+  const wasOpen = await isPaneOpen($)
+  await openPane($, true)
+  if (!wasOpen) await refresh($)
+
+  return reply('Cockpit を全画面で開きました（Esc で元の位置に戻ります）。')
 }
 
 async function issue($: EngineInterface, args: readonly string[]): Promise<CommandRunResult> {

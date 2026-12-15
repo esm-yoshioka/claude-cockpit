@@ -73,7 +73,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: COMMAND,
       description: 'Cockpit ペインを開く／閉じる（refresh で再取得、issue で対応中の issue を指定）',
-      argumentHint: '[refresh | issue <番号|clear>]',
+      argumentHint: '[refresh | full | issue <番号|clear>]',
     })
     timer?.cancel()
     timer = $.clock.every(REFRESH_INTERVAL_MS, () => refreshInBackground($))
