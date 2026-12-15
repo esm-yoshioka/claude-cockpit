@@ -1,17 +1,24 @@
 // ペインの配置（#14）：上から「今の状況」→「作業の中身」→「コード」の順に行を積む。
-// 短い要約のセクションは左右 2 列（各列 40 桁以上取れるとき）、中身の長いセクションは全幅で列に分けない。
+// 短い要約のセクションは左右 2 列（各列 36 桁以上取れるとき）、中身の長いセクションは全幅で列に分けない。
 // 40 桁未満のターミナルはタブで切り替える。どのセクションをどこに置くかはここだけで決める。
 // 新しいセクションはここにも足す（足し忘れは最後に全幅で出る）。
 
 /** 1 行：全幅か、左右の 2 列。各側は上から積むセクションの id。 */
 export type LayoutRow =
   | { kind: 'full'; ids: readonly string[] }
-  | { kind: 'pair'; left: readonly string[]; right: readonly string[] }
+  | {
+      kind: 'pair'
+      left: readonly string[]
+      right: readonly string[]
+      /** 左の列が取る割合（既定 0.5）。右の列が MIN_COLUMN_WIDTH を割るときは半々にする。 */
+      leftShare?: number
+    }
 
 export const ROWS: readonly LayoutRow[] = [
   // 今の状況
-  { kind: 'pair', left: ['session'], right: ['branch', 'pr'] },
-  { kind: 'pair', left: ['turn', 'permissions'], right: ['checks'] },
+  // ブランチ・PR・権限チェックは短いので右を狭く、セッションのゲージに幅を回す。
+  { kind: 'pair', left: ['session'], right: ['branch', 'pr', 'permissions'], leftShare: 0.6 },
+  { kind: 'pair', left: ['turn'], right: ['checks'] },
   // 作業の中身
   { kind: 'full', ids: ['tasks'] },
   { kind: 'full', ids: ['agents'] },
@@ -53,9 +60,22 @@ export function canPair(columns: number): boolean {
   return columns >= MIN_COLUMN_WIDTH * 2 + COLUMN_GAP
 }
 
-/** 2 列にしたときの 1 列の幅。 */
+/** 2 列にしたときの 1 列の幅（半々）。 */
 export function pairWidth(columns: number): number {
   return Math.floor((columns - COLUMN_GAP) / 2)
+}
+
+/** 2 列にしたときの左右の幅。右が MIN_COLUMN_WIDTH を割るなら半々。 */
+export function pairWidths(columns: number, leftShare = 0.5): [number, number] {
+  const inner = columns - COLUMN_GAP
+  const left = Math.floor(inner * leftShare)
+  if (leftShare === 0.5 || inner - left < MIN_COLUMN_WIDTH || left < MIN_COLUMN_WIDTH) {
+    const half = pairWidth(columns)
+
+    return [half, half]
+  }
+
+  return [left, inner - left]
 }
 
 /** 配置に載っていないセクションを最後に全幅で足した行。 */

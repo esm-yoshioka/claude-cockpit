@@ -68,8 +68,8 @@ const MAX_TASK = 2000
 const MAX_ANSWER = 400
 const MAX_SUMMARY = 120
 
-/** カード 1 枚の最小幅（枠を含むセル数）。 */
-const CARD_MIN_WIDTH = 30
+/** カード 1 枚の最小幅（枠を含むセル数）。2 枚並べてこれを割るなら 1 枚ずつ（説明・経過時間の行が切れないように）。 */
+const CARD_MIN_WIDTH = 44
 const CARD_GAP = 1
 /** 横に並べるカードの最大数。 */
 const MAX_CARDS_PER_ROW = 2

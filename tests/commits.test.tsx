@@ -6,9 +6,9 @@ import { cockpit, engine, GITHUB, SURFACES, texts } from './helpers'
 import type { World } from './helpers'
 
 const ORIGIN_HEAD = 'git symbolic-ref --quiet --short refs/remotes/origin/HEAD'
-const log = (base: string) => `git log ${base}..HEAD -n 20 ${LOG_FORMAT}`
-const count = (base: string) => `git rev-list --count ${base}..HEAD`
-const UPSTREAM = 'git rev-list @{u}..HEAD'
+const log = (base: string) => `git log --no-merges ${base}..HEAD -n 8 ${LOG_FORMAT}`
+const count = (base: string) => `git rev-list --no-merges --count ${base}..HEAD`
+const UPSTREAM = 'git rev-list --no-merges @{u}..HEAD'
 
 const T1 = 1_765_854_000 // 秒
 const commit = (n: number) => ({ hash: `abc${n}`, full: `${String(n).padStart(40, '0')}`, time: T1 - n * 60, subject: `変更 ${n}` })

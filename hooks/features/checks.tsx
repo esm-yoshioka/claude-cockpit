@@ -455,9 +455,17 @@ function runRow(ui: ElementTable, kind: CheckKind, run: CheckRun, now: number): 
           </Box>
         )}
       </Box>
-      <Text dimColor wrap="truncate">{`  ${exit}${run.command}`}</Text>
+      <Text dimColor wrap="truncate">{`  ${exit}${displayCommand(run.command)}`}</Text>
     </Box>
   )
+}
+
+/** 表示用：出力のリダイレクト（2>&1・> file・>> file・&> file・< file）を外す。 */
+export function displayCommand(command: string): string {
+  return command
+    .replace(/\s*(?:\d*|&)>>?\s*(?:&\d+|[^\s]+)/g, '')
+    .replace(/\s*<\s*[^\s]+/g, '')
+    .trim()
 }
 
 function render(ui: ElementTable, local: CockpitJson | undefined, view: ViewContext): RenderElement | null {

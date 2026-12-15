@@ -29,6 +29,7 @@ import {
   formatTokens,
   laneBar,
   maxCards,
+  cardsPerRow,
   shortModel,
 } from '../hooks/features/agents'
 import { cockpit, engine, GITHUB, PANE, SURFACES } from './helpers'
@@ -468,4 +469,9 @@ test('isFromEarlierTurn：メインのターンが始まる前に終わったも
   expect(isFromEarlierTurn(agent, 50)).toBe(false)
   expect(isFromEarlierTurn(agent, null)).toBe(false)
   expect(isFromEarlierTurn({ ...agent, status: 'running' }, 200)).toBe(false)
+})
+
+test('カードは 2 枚並べて各 44 桁を割るなら 1 枚ずつ（フル HD の dock 約 84 桁）', () => {
+  expect(cardsPerRow(84)).toBe(1)
+  expect(cardsPerRow(110)).toBe(2)
 })

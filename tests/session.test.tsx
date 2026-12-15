@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { On, SessionUsage } from 'claude-code'
 
 import { formatDateTime } from '../hooks/core/format'
-import { formatTokens, gaugeBar, summarizeSession } from '../hooks/features/session'
+import { contextDetail, formatTokens, gaugeBar, summarizeSession } from '../hooks/features/session'
 import { cockpit, engine, GITHUB, SURFACES, texts } from './helpers'
 import type { TestEngine, World } from './helpers'
 
@@ -278,4 +278,11 @@ test('ゲージとトークン数の書式', () => {
   expect(formatTokens(80_000)).toBe('80k')
   expect(formatTokens(1_000_000)).toBe('1M')
   expect(formatTokens(950)).toBe('950')
+})
+
+test('コンテキストの行：列に収まらなければ「（自動圧縮まで）」を省いて 1 行にする', () => {
+  const context = { tokens: 335_000, limit: 367_000, basis: 'compact' as const }
+  expect(contextDetail(context, 10, 80)).toBe('335k / 367k（自動圧縮まで）')
+  // フル HD の dock の左の列（約 41 桁、ゲージ 5）
+  expect(contextDetail(context, 5, 41)).toBe('335k / 367k')
 })
