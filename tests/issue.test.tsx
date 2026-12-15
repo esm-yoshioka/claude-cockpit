@@ -38,14 +38,18 @@ async function submit($: TestEngine, clock: { advance: (ms: number) => Promise<v
   return result
 }
 
-test('プロンプトの最初の #番号 を覚え、本文はそのまま通す', async ($, on) => {
+test('プロンプトの #番号 が 1 つだけなら覚え（複数なら変えない）、本文はそのまま通す', async ($, on) => {
   const { clock, delivered } = setup(on, issueWorld())
   await start($)
   await cockpit($)
 
-  const text = '#12 と #34 を対応して'
+  const text = '#12 を対応して'
   await submit($, clock, text)
   expect(delivered).toEqual([text])
+  expect((await cockpit($, 'issue')).text).toBe('対応中の issue: #12')
+
+  // 複数の issue に触れる指示では切り替えない。
+  await submit($, clock, '#7・#8・#9 を閉じて')
   expect((await cockpit($, 'issue')).text).toBe('対応中の issue: #12')
 
   for (const surface of SURFACES) {
@@ -138,7 +142,9 @@ test('git が動かなくてもプロンプトはそのまま届く', async ($, 
 })
 
 test('番号の検出と引数の読み取り', async () => {
-  expect(findIssueNumber('#12 と #34')).toBe(12)
+  expect(findIssueNumber('#12 と #34')).toBe(null)
+  expect(findIssueNumber('#7・#8・#9 を閉じて')).toBe(null)
+  expect(findIssueNumber('#12 の続き。#12 を直して')).toBe(12)
   expect(findIssueNumber('対応#12 を')).toBe(12)
   expect(findIssueNumber('(#8)')).toBe(8)
   expect(findIssueNumber('#0 と #3')).toBe(3)
