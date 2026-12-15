@@ -3,16 +3,20 @@ import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../../types'
 import { isApplicable } from '../core/feature'
-import type { ViewContext } from '../core/feature'
+import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
+import { COLUMN_GAP, isWide, LAYOUT_STATE_KEY, packColumns, pickTab, savedTab, tabsFor, tiersFor } from './layout'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
 export const GH_LOGIN_TEXT = 'gh auth login が必要'
 export const GH_MISSING_TEXT = 'gh が見つかりません（GitHub の情報は表示できません）'
 export const LOADING_TEXT = '読み込み中…'
+
+/** 狭い表示のタブのボタンの key。 */
+export const tabKey = (id: string) => `tab:${id}`
 
 export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const ui = $.ui.resolve(e)
@@ -31,47 +35,109 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
   const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
 
   // 各セクションは「見出し + 本文」。見出しはここで描き、feature は本文だけを返す。
-  const sections = FEATURES.filter(feature => isApplicable(feature, snap.repo, snap.gh)).flatMap(feature => {
+  const applicable = FEATURES.filter(feature => isApplicable(feature, snap.repo, snap.gh))
+  const byId = new Map(applicable.map(feature => [feature.id, feature]))
+
+  const renderBody = (feature: Feature, columns: number): RenderElement | null => {
     const result = snap.sections[feature.id]
-    let body: RenderElement | null
     if (result && !result.ok) {
-      body = (
+      return (
         <Text color="error" wrap="truncate">
           {result.error}
         </Text>
       )
-    } else {
-      try {
-        const setViewState = (fn: (prev: CockpitJson | undefined) => CockpitJson) => {
-          updateViewState($, feature.id, fn).catch(() => {
-            // 書けなくても表示が切り替わらないだけ。
-          })
-        }
-        body = feature.render(
-          ui,
-          { data: result?.data, local: featureState[feature.id], viewState: viewState[feature.id], setViewState },
-          view,
-        )
-      } catch (err) {
-        // 1 つのセクションの描画失敗でペイン全体を落とさない。
-        body = (
-          <Text color="error" wrap="truncate">
-            表示できませんでした: {err instanceof Error ? err.message : String(err)}
-          </Text>
-        )
-      }
     }
-    if (body === null) return []
+    try {
+      const setViewState = (fn: (prev: CockpitJson | undefined) => CockpitJson) => {
+        updateViewState($, feature.id, fn).catch(() => {
+          // 書けなくても表示が切り替わらないだけ。
+        })
+      }
 
-    return [
-      <Box key={feature.id} flexDirection="column">
+      return feature.render(
+        ui,
+        { data: result?.data, local: featureState[feature.id], viewState: viewState[feature.id], setViewState },
+        { ...view, columns },
+      )
+    } catch (err) {
+      // 1 つのセクションの描画失敗でペイン全体を落とさない。
+      return (
+        <Text color="error" wrap="truncate">
+          表示できませんでした: {err instanceof Error ? err.message : String(err)}
+        </Text>
+      )
+    }
+  }
+
+  // まずペインの幅で描いて、中身のある（null でない）セクションを知る。
+  const width = view.columns
+  const bodies = new Map(applicable.map(feature => [feature.id, renderBody(feature, width)]))
+  const hasBody = (id: string) => bodies.get(id) != null
+
+  const section = (id: string, columns: number): RenderElement | null => {
+    const feature = byId.get(id)
+    if (!feature) return null
+    // 列の幅がペインの幅と違えば、その幅で描き直す（各セクションは columns に合わせて切り詰める）。
+    const body = columns === width ? bodies.get(id) : renderBody(feature, columns)
+    if (body == null) return null
+
+    return (
+      <Box key={id} flexDirection="column">
         <Text bold color="claude">
           {feature.title}
         </Text>
         {body}
-      </Box>,
-    ]
-  })
+      </Box>
+    )
+  }
+
+  let sections: RenderElement | null
+  if (isWide(e.surface, width)) {
+    // 広い表示：上段・中段・下段。中身の無いセクション・列・段は詰める。
+    const tiers = tiersFor(applicable.map(feature => feature.id))
+      .map(tier => tier.map(column => column.filter(hasBody)).filter(column => column.length > 0))
+      .filter(tier => tier.length > 0)
+    sections = (
+      <Box flexDirection="column" gap={1}>
+        {tiers.map((tier, t) => (
+          <Box key={`tier-${t}`} flexDirection="column" gap={1}>
+            {packColumns(tier, width).map((row, r) => (
+              <Box key={`row-${t}-${r}`} flexDirection="row" gap={COLUMN_GAP}>
+                {row.columns.map(column => (
+                  <Box key={`col-${column[0]}`} flexDirection="column" gap={1} width={row.width} flexShrink={1}>
+                    {column.map(id => section(id, row.width))}
+                  </Box>
+                ))}
+              </Box>
+            ))}
+          </Box>
+        ))}
+      </Box>
+    )
+  } else {
+    // 狭い表示：中身のあるタブだけを並べ、選んだタブのセクションを出す。
+    const tabs = tabsFor(applicable.map(feature => feature.id)).filter(tab => tab.features.some(hasBody))
+    const selected = pickTab(tabs, savedTab(viewState[LAYOUT_STATE_KEY]))
+    const selectTab = (id: string) => {
+      updateViewState($, LAYOUT_STATE_KEY, () => ({ tab: id })).catch(() => {
+        // 書けなくてもタブが切り替わらないだけ。
+      })
+    }
+    sections = selected && (
+      <Box flexDirection="column" gap={1}>
+        {tabs.length > 1 && (
+          <Box flexDirection="row" flexWrap="wrap" gap={1}>
+            {tabs.map(tab => (
+              <Button key={tabKey(tab.id)} onPress={() => selectTab(tab.id)}>
+                {tab.id === selected.id ? `[${tab.label}]` : tab.label}
+              </Button>
+            ))}
+          </Box>
+        )}
+        {selected.features.filter(hasBody).map(id => section(id, width))}
+      </Box>
+    )
+  }
 
   return (
     <Box flexDirection="column" gap={1}>

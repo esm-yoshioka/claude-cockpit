@@ -78,7 +78,7 @@ async function start($: TestEngine) {
 }
 
 /** ペインを描画して Text の文字列を返す。 */
-async function shownTexts($: TestEngine, surface: (typeof SURFACES)[number], columns = 60) {
+async function shownTexts($: TestEngine, surface: (typeof SURFACES)[number], columns = PANE.props.bodyColumns) {
   const ui = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: columns } })
   const found = await ui.findAll({ type: 'Text' })
   await ui.unmount()
