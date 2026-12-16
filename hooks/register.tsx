@@ -187,7 +187,8 @@ export const register: Register = (on, options) => {
     return result
   }).catch(($, e, next) => next(e))
 
-  // ターミナルでは、ペインが開いている間フッターのモード表示（権限モードなど）を消す（ペイン側に集約）。
+  // ターミナルでは、ペインが開いている間フッター右側のモードラベル（focus・memory paused など）を消す（ペイン側に集約）。
+  // ヒント行の権限モード（⏵⏵ auto mode on など）は PromptHint なので、ここでは消えない。
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     if (e.surface === 'terminal' && (await readPaneShown($)) && (await isPaneOpen($))) {
       const { Box } = $.ui.resolve(e)

@@ -49,7 +49,8 @@ Desktop アプリでは `/plugin` が使えないので、プロンプト欄の�
 - `gh` に未ログインのときは「gh auth login が必要」と表示します。
 - セッション情報（モデル・effort・権限モード（mode）・コンテキスト・利用制限）はリポジトリの外でも表示します。
   コンテキストは自動圧縮が始まる位置を 100% とします。effort は直近のターンの値（ターン前は settings の `effortLevel`）。
-  ターミナルでは、ペインが開いている間フッターのモード表示（`SessionMode`）を消し、閉じると戻します。
+  ターミナルでは、ペインが開いている間フッター右側のモードラベル（`focus`・`memory paused` など。`SessionMode`）を消し、閉じると戻します。
+  プロンプトの下のヒント行に出る権限モード（`⏵⏵ auto mode on` など）は別の部品なので、ペインを開いても残ります。
 - 取得するタイミング：ペインを開いたとき、各ターンの終了時、2 分ごと（ペインを閉じている間は取得しない）、`/cockpit refresh`。
 - プロンプトに `#123` が 1 つだけあれば（同じ番号の繰り返しは可）、その番号を「対応中の issue」としてリポジトリ + ブランチごとに保存します。
   「#7・#8・#9 を閉じて」のように複数の番号があるときは変えません。クローズ済みの issue は「対応中の issue なし（#N はクローズ済み: タイトル）」の 1 行だけ出します
@@ -136,7 +137,7 @@ claude plugin test .
 types/index.d.ts            $.state の契約
 hooks/register.tsx          イベントの登録（session.start / command.run / prompt.submit / turn.start / tool.check /
                             tool.call / agent.spawn / vcs.isolate / turn.complete / classic.Stop / ui.open /
-                            ui.close / ui.render（Pane・フッターの SessionMode））
+                            ui.close / ui.render（Pane・フッター右側のモードラベル SessionMode））
 hooks/core/run.ts           git / gh を $.process.run で実行（失敗は短いエラー文に）
 hooks/core/repo.ts          git リポジトリ／GitHub origin／gh ログインの判定
 hooks/core/issue.ts         対応中 issue 番号の検出と保存（$.store、キーは active-issue:<owner/name>:<branch>）
