@@ -1,0 +1,6 @@
+{
+  "name": "claude-cockpit",
+  "description": "Claude Code の mod「cockpit」の配布元",
+  "owner": { "name": "esm-yoshioka" },
+  "plugins": [{ "name": "cockpit", "source": "./" }]
+}
