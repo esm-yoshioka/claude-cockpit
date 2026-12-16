@@ -75,7 +75,7 @@ test('モデル・effort・権限モード・コンテキスト・利用制限�
     expect(shown).toContain('セッション')
     expect(shown).toContain('Opus 4.6')
     expect(shown).toContain('effort high')
-    expect(shown).toContain('権限 プラン')
+    expect(shown).toContain('mode プラン')
     // コンテキスト：自動圧縮の位置（160k）を 100% とする。
     expect(shown).toContain('ctx')
     expect(shown).toContain('50%')
@@ -116,7 +116,7 @@ test('git リポジトリの外でもセッションは出す', async ($, on) =>
     expect(shown).toContain('git/GitHub リポジトリではありません')
     expect(shown).toContain('セッション')
     expect(shown).toContain('Opus 4.6')
-    expect(shown).toContain('権限 編集を自動承認')
+    expect(shown).toContain('mode 編集を自動承認')
     expect(shown).toContain('58%')
   }
 })
@@ -164,7 +164,7 @@ test('usage が取れなくてもモデルと権限モードは出す', async ($
 
   const shown = await texts('desktop', $)
   expect(shown).toContain('claude-sonnet-4-6')
-  expect(shown).toContain('権限 通常')
+  expect(shown).toContain('mode 通常')
   expect(shown).not.toContain('ctx')
 })
 
