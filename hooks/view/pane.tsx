@@ -5,7 +5,6 @@ import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../..
 import { isApplicable } from '../core/feature'
 import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
-import { notePaneColumns } from '../core/pane'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { FEATURES } from '../features'
@@ -32,7 +31,6 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
     )
   }
 
-  if (e.surface === 'terminal' && e.props.placement === 'dock') notePaneColumns(e.props.bodyColumns)
   const [now, live] = await Promise.all([$.clock.now(), readSessionLive($)])
   const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
 

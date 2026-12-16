@@ -26,18 +26,6 @@ export async function openPane($: EngineInterface, options: { full?: boolean; te
   })
 }
 
-// 幅の確認用（#14、一時的）：ターミナルの dock で最後に描いたときの本文の幅。
-// モジュールの変数なので、再読み込みで消える（次に描いたときにまた入る）。
-let lastBodyColumns: number | null = null
-
-export function notePaneColumns(columns: number): void {
-  lastBodyColumns = columns
-}
-
-export function paneColumns(): number | null {
-  return lastBodyColumns
-}
-
 /** エンジン側の記録で判定する（モジュールの再読み込み後も正しい）。 */
 export async function isPaneOpen($: EngineInterface): Promise<boolean> {
   const panes = await $.ui.panes()
