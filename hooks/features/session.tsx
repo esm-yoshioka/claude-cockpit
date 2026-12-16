@@ -217,19 +217,35 @@ function renderSession(ui: ElementTable, data: SessionData | null, view: ViewCon
   const width = view.columns >= 50 ? 10 : 5
 
   const rows: RenderElement[] = []
-  if (model !== null || effort !== null || mode !== null) {
+  // 「モデル / effort / mode」の 1 行。区切りの「/」は項目の間だけに置く。
+  const parts: RenderElement[] = []
+  if (model !== null) {
+    parts.push(
+      <Box key="name" flexShrink={1}>
+        <Text bold wrap="truncate">
+          {model}
+        </Text>
+      </Box>,
+    )
+  }
+  if (effort !== null) parts.push(<Text key="effort">{`effort ${effort}`}</Text>)
+  if (mode !== null) {
+    parts.push(
+      <Text key="mode" color={mode === 'bypassPermissions' ? 'warning' : undefined}>{`mode ${modeLabel(mode)}`}</Text>,
+    )
+  }
+  if (parts.length > 0) {
     rows.push(
-      <Box key="model" flexDirection="row" flexWrap="wrap" columnGap={2}>
-        {model !== null && (
-          <Box flexShrink={1}>
-            <Text bold wrap="truncate">
-              {model}
-            </Text>
-          </Box>
-        )}
-        {effort !== null && <Text>{`effort ${effort}`}</Text>}
-        {mode !== null && (
-          <Text color={mode === 'bypassPermissions' ? 'warning' : undefined}>{`権限 ${modeLabel(mode)}`}</Text>
+      <Box key="model" flexDirection="row" flexWrap="wrap" columnGap={1}>
+        {parts.flatMap((part, i) =>
+          i === 0
+            ? [part]
+            : [
+                <Text key={`sep-${i}`} dimColor>
+                  /
+                </Text>,
+                part,
+              ],
         )}
       </Box>,
     )
