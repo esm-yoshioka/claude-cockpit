@@ -1,0 +1,81 @@
+# 開発ガイド
+
+cockpit の開発の進め方と、実装の構成です。表示の決まりは [仕様](spec.md) を参照してください。
+
+## 開発環境
+
+インストールした版（リリース版）と、このリポジトリの作業中の版は名前が同じなので、両方を読み込まないようにします。
+このリポジトリではリリース版を無効にし、作業中の版を `--plugin-dir` で読み込みます。
+
+```sh
+# このリポジトリでだけリリース版を無効にする（.claude/settings.local.json に書かれる。最初の 1 回だけ）
+claude plugin disable cockpit@claude-cockpit --scope local
+
+# このフォルダを読み込んで起動（保存すると再読み込みされる）
+claude --plugin-dir /path/to/claude-cockpit
+
+# 検証とテスト
+claude plugin validate .
+claude plugin test .
+```
+
+## 構成（イベント → 状態 → 描画）
+
+```
+.claude-plugin/plugin.json       マニフェスト（name: cockpit）
+.claude-plugin/marketplace.json  marketplace（name: claude-cockpit。このリポジトリ自体を cockpit の入手元にする）
+types/index.d.ts                 $.state の契約
+hooks/register.tsx               イベントの登録（session.start / command.run / prompt.submit / turn.start / tool.check /
+                                 tool.call / agent.spawn / vcs.isolate / turn.complete / classic.Stop / ui.open /
+                                 ui.close / ui.render（Pane・フッター右側のモードラベル SessionMode））
+hooks/core/run.ts                git / gh を $.process.run で実行（失敗は短いエラー文に）
+hooks/core/repo.ts               git リポジトリ／GitHub origin／gh ログインの判定
+hooks/core/issue.ts              対応中 issue 番号の検出と保存（$.store、キーは active-issue:<owner/name>:<branch>）
+hooks/core/refresh.ts            取得して $.state に書く
+hooks/core/state.ts              $.state の定義と読み書き、イベントを各 feature の reducer に通す
+hooks/core/events.ts             エンジンのイベントを reducer に渡す形（CockpitEvents）に変換・切り詰める
+hooks/core/feature.ts            セクション（feature）の型
+hooks/features/                  セクション本体（session / turn / tasks / branch / files / commits / worktrees / pr /
+                                 checks / agents / permissions / issue）
+hooks/features/index.ts          セクションの一覧（表示順）
+hooks/view/pane.tsx              $.state を読んで描画
+hooks/view/layout.ts             配置（行と左右 2 列・狭いときのタブ）
+tests/                           claude plugin test のテスト
+```
+
+## セクションの足し方
+
+`hooks/features/` に `Feature` を実装し、`hooks/features/index.ts` の `FEATURES` に加えます。
+配置は `hooks/view/layout.ts` で決めるので、そこにも足します（足し忘れは最後に全幅、概要タブの末尾に出ます）。
+
+- `collect(ctx)`：定期取得。`ctx.run(argv)` で git / gh を実行する。`ctx.activeIssue` は対応中の issue 番号。
+  例外を投げるとそのセクションだけにエラーを表示します。
+- `reduce['<event>'](prev, e, now)`：イベントから状態を組み立てる純関数（tool.call などを購読するとき）。
+  結果は feature ごとに `$.state` に保存されます。1 つの reducer が例外を投げても、その feature が今回のイベントを
+  取りこぼすだけで、他の feature とツール呼び出しなど本体には影響しません。
+  新しいイベントを購読するときは、`CockpitEvents`（`core/feature.ts`）と `register.tsx` の `applyEvent` 呼び出しに足します。
+- `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く）。`null` を返すとセクションごと表示しません。
+  折りたたみや選択中の行など表示上の状態は `viewState` に置き、Button の `onPress` から `setViewState(prev => next)` で書き換えます。
+
+## 購読できるイベント
+
+`CockpitEvents` の値は JSON にできる形で、長い文字列は 4000 字で切り詰め済みです。
+`agentId` はサブエージェントの id で、メインのループなら `null` です。
+
+| イベント | いつ | 主な値 |
+| --- | --- | --- |
+| `turn.start` | ターンの開始（メイン・サブエージェント） | `turnId`, `agentId`, `text` |
+| `turn.complete` | ターンの終了（メイン・サブエージェント） | エンジンの `TurnCompleteInput`（`answer` は切り詰め済み、`usage` など） |
+| `tool.check` | 権限チェックの判定 | `tool`, `toolUseId`, `agentId`, `input`, `decision`（allow / ask / deny）, `reason`, `rule` |
+| `tool.call` | ツールの実行後 | `tool`, `toolUseId`, `agentId`, `input`（ツールの引数）, `outcome`（ok / error / denied）, `text`, `tail`（text を切り詰めたときの末尾）, `result` |
+| `agent.start` | サブエージェントの起動（再開を含む） | `agentId`, `subagentType`, `description`, `prompt`, `model`, `parentAgentId`, `toolUseId`, `isResume` ほか |
+| `agent.usage` | サブエージェントのツール呼び出し後・終了時 | `agentId`, `model`, `tokens`, `contextWindow`（`$.agent.list()` の値） |
+| `agent.end` | サブエージェントの終了（その `turn.complete`） | `agentId`, `ok`, `reason`, `answer`, `durationMs` |
+| `vcs.isolate` | 作業用コピー（ワークツリー）の作成 | `name`, `from`, `for`, `agentId`, `path`, `vcs`, `branch`, `denied` |
+
+`tool.check` の `ask` のあとに人が承認したか拒否したかは届きません（承認されればその `toolUseId` の `tool.call` が続きます）。
+
+## validate の決まり
+
+- `$` は呼び出し箇所で `$.noun.event(...)` と書く必要があり、feature には渡せません。
+- `$.state` の atom も、読み書きするファイル（`core/state.ts`）の中で定義します。
