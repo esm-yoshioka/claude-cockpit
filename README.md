@@ -9,6 +9,28 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 > ターンのまとめ（#11）、作業計画（#12）、テスト・ビルド結果（#13）、ワークツリー一覧（#17）、
 > レイアウト（#14）。残りは最終確認（#15）です。進捗は #16 を参照。
 
+## インストール
+
+ターミナルのセッションのプロンプトで：
+
+```
+/plugin install cockpit --marketplace esm-yoshioka/claude-cockpit
+```
+
+marketplace を追加するか聞かれたら `y`、スコープはそのまま Enter（ユーザースコープ。どのプロジェクトでも使えます）。
+続けてテスト・ビルドのコマンドの設定画面が出ます（空のままで既定のコマンドを使います）。
+
+シェルからは：
+
+```sh
+claude plugin install cockpit --marketplace esm-yoshioka/claude-cockpit
+```
+
+Desktop アプリでは `/plugin` が使えないので、プロンプト欄の横の + → Plugins → Add marketplace に
+`esm-yoshioka/claude-cockpit` を入れてから Add plugin で追加します。
+
+新しい版に更新するときは `claude plugin update cockpit` を実行し、開いているセッションでは `/reload-plugins` を実行します。
+
 ## コマンド
 
 | コマンド | 動作 |
@@ -91,7 +113,13 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 
 ## 開発
 
+インストールした版（リリース版）と、このリポジトリの作業中の版は名前が同じなので、両方を読み込まないようにします。
+このリポジトリではリリース版を無効にし、作業中の版を `--plugin-dir` で読み込みます。
+
 ```sh
+# このリポジトリでだけリリース版を無効にする（.claude/settings.local.json に書かれる。最初の 1 回だけ）
+claude plugin disable cockpit@claude-cockpit --scope local
+
 # このフォルダを読み込んで起動（保存すると再読み込みされる）
 claude --plugin-dir /path/to/claude-cockpit
 
@@ -104,6 +132,7 @@ claude plugin test .
 
 ```
 .claude-plugin/plugin.json  マニフェスト（name: cockpit）
+.claude-plugin/marketplace.json  marketplace（name: claude-cockpit。このリポジトリ自体を cockpit の入手元にする）
 types/index.d.ts            $.state の契約
 hooks/register.tsx          イベントの登録（session.start / command.run / prompt.submit / turn.start / tool.check /
                             tool.call / agent.spawn / vcs.isolate / turn.complete / classic.Stop / ui.open /
