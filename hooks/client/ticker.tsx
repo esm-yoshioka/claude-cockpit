@@ -11,7 +11,7 @@
 // ソースは流用していない。
 import type { ClientModule, JsonValue } from 'claude-code'
 
-import { isTickerRunning, tickerInterval, tickerNow, tickerText } from '../core/ticker'
+import { isTickerRunning, tickerInterval, tickerNow, tickerSegments } from '../core/ticker'
 import type { TickerProps } from '../core/ticker'
 
 type TickerState = {
@@ -38,7 +38,7 @@ function wallClock(): number {
 // props は hooks 側（view/ticker.tsx の tickerLine）が作った TickerProps。型の上では JSON の値として受け取る。
 const Ticker: ClientModule<JsonValue, TickerState> = (raw, surface) => {
   const props = raw as unknown as TickerProps
-  const { Text } = surface.elements
+  const { Box, Text } = surface.elements
   const still = () => (
     <Text {...props.style} wrap="truncate">
       {props.still}
@@ -73,12 +73,26 @@ const Ticker: ClientModule<JsonValue, TickerState> = (raw, surface) => {
     if (isNew) surface.setState(state)
 
     const now = running ? tickerNow(props.at, state.ticks, intervalMs, wallClock() - state.since) : props.at
-    const text = tickerText(spec, { now, columns: surface.columns, isMotionReduced: surface.isMotionReduced, ticks: state.ticks })
+    // 領域の幅は最初の配置まで 0。それまではペインを描画したときの幅を使う。
+    const columns = surface.columns > 0 ? surface.columns : props.columns
+    const segments = tickerSegments(spec, { now, columns, isMotionReduced: surface.isMotionReduced, ticks: state.ticks })
+    if (segments.length === 1 && segments[0]!.style === undefined) {
+      return (
+        <Text {...props.style} wrap="truncate">
+          {segments[0]!.text}
+        </Text>
+      )
+    }
 
+    // 見た目を分けた一続きは、横に並べた Text で描く（区切り線の彗星など）。
     return (
-      <Text {...props.style} wrap="truncate">
-        {text}
-      </Text>
+      <Box flexDirection="row">
+        {segments.map((segment, i) => (
+          <Text key={String(i)} {...props.style} {...segment.style} wrap="truncate">
+            {segment.text}
+          </Text>
+        ))}
+      </Box>
     )
   } catch {
     // この部品だけ、描画したときの値で止める（タイマーは次に来たときに止まる）。

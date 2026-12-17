@@ -53,7 +53,7 @@ export function tickerLine(
     )
   }
   const { Client } = ui
-  const props: TickerProps = { spec, style: clean, at: view.now, still }
+  const props: TickerProps = { spec, style: clean, at: view.now, still, columns: view.columns }
 
   return <Client key={tickerKey(id)} module="../client/ticker.tsx" props={props} width="100%" />
 }

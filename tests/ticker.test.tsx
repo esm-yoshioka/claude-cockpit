@@ -208,7 +208,7 @@ function draw(props: TickerProps, surface: ReturnType<typeof fakeSurface>['surfa
 
 test('部品：タイマーは 1 回だけ始め、終わったものでは始めない', () => {
   const spec: TickerSpec = { kind: 'elapsed', startedAt: 0, endedAt: null, before: '', after: '' }
-  const props: TickerProps = { spec, style: {}, at: 65_000, still: '1分5秒' }
+  const props: TickerProps = { spec, style: {}, at: 65_000, still: '1分5秒', columns: 40 }
   const fake = fakeSurface()
   draw(props, fake.surface)
   draw(props, fake.surface)
@@ -234,6 +234,7 @@ test('部品：失敗したら描画したときの値（still）に戻し、以
     style: { color: 'warning' },
     at: 65_000,
     still: '● 実行中 · 1分5秒',
+    columns: 40,
   }
   const fake = fakeSurface()
   const element = draw(broken, fake.surface) as { props: { color?: string } }

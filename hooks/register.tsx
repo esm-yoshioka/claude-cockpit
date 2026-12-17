@@ -35,6 +35,7 @@ import {
 } from './core/state'
 import { isOpenOnStart, openOnStart, refreshWhenPlaced, resetStartup } from './core/startup'
 import { configureSections } from './features'
+import { configureMotion } from './view/divider'
 import { configureChecks } from './features/checks'
 import { renderPane } from './view/pane'
 
@@ -82,6 +83,8 @@ export const register: Register = (on, options) => {
   configureChecks(options)
   // 表示するセクションと順番（#24）：設定（userConfig の sections）を読み込む。
   configureSections(options)
+  // 作業中だけ区切り線を流す（#27）：設定（userConfig の motion）。既定はオン。
+  configureMotion(options)
   // セッションの開始時にペインを開く（#28）：設定（userConfig の openOnStart）。既定はオン。
   const shouldOpenOnStart = isOpenOnStart(options)
   resetStartup()

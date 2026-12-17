@@ -28,7 +28,7 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 ```
 
 marketplace を追加するか聞かれたら `y`、スコープはそのまま Enter（ユーザースコープ。どのプロジェクトでも使えます）。
-続けて設定画面（テスト・ビルドのコマンド、表示するセクション、開始時に開くか）が出ます（そのままで既定のコマンド・全セクションを使い、起動時にペインを開きます）。
+続けて設定画面（テスト・ビルドのコマンド、表示するセクション、開始時に開くか、区切り線を動かすか）が出ます（そのままで既定のコマンド・全セクションを使い、起動時にペインを開きます）。
 
 シェルからは：
 
@@ -60,6 +60,7 @@ claude plugin update cockpit
 
 ペインの内容は、開いたとき・各ターンの終了時・2 分ごと（閉じている間は取得しない）に更新されます。
 実行中のターンとサブエージェントの経過時間は、その部分だけ 1 秒ごとに進みます（ターミナル・Desktop）。
+作業中は、まとまり（今の状況・作業の中身・コード）の間の区切り線が流れるように動きます（設定 `motion` で止められます）。
 外部への通信は `gh` 経由の GitHub API だけです。
 
 ## 設定
@@ -71,6 +72,7 @@ claude plugin update cockpit
 | `testCommands` | テストとみなすコマンドの先頭（カンマ区切り。`*` は任意の文字列。例 `just test, task test*`） |
 | `buildCommands` | ビルドとみなすコマンドの先頭（書き方は同じ） |
 | `openOnStart` | セッションの開始時にペインを開く（既定はオン） |
+| `motion` | 作業中に区切り線を動かす（既定はオン） |
 | `sections` | 表示するセクションの id を、表示したい順にカンマ区切りで（例 `session, turn, branch, pr, issue`） |
 
 `testCommands` と `buildCommands` は、空なら既定（npm test、pytest、go test、cargo test、npm run build、mvn、gradle など）を使い、`default` を含めると既定に追加します。
