@@ -78,20 +78,72 @@ export function pairWidths(columns: number, leftShare = 0.5): [number, number] {
   return [left, inner - left]
 }
 
-/** 配置に載っていないセクションを最後に全幅で足した行。 */
-export function rowsFor(ids: readonly string[]): LayoutRow[] {
-  const placed = new Set(ROWS.flatMap(row => (row.kind === 'full' ? row.ids : [...row.left, ...row.right])))
+/**
+ * 配置に載っていないセクションを最後に全幅で足した行。
+ * order（設定の sections。書いた順の id）があれば、その順に並べ替える（sortRows）。
+ */
+export function rowsFor(ids: readonly string[], order: readonly string[] | null = null): LayoutRow[] {
+  const placed = new Set(ROWS.flatMap(rowIds))
   const extra = ids.filter(id => !placed.has(id))
+  const rows: LayoutRow[] = extra.length > 0 ? [...ROWS, { kind: 'full', ids: extra }] : [...ROWS]
 
-  return extra.length > 0 ? [...ROWS, { kind: 'full', ids: extra }] : [...ROWS]
+  return order === null ? rows : sortRows(rows, order)
 }
 
-/** 配置に載っていないセクションを概要タブの末尾に足したタブ。 */
-export function tabsFor(ids: readonly string[]): LayoutTab[] {
+/**
+ * 配置に載っていないセクションを概要タブの末尾に足したタブ。
+ * order（設定の sections）があれば、その順に並べ替える（sortTabs）。
+ */
+export function tabsFor(ids: readonly string[], order: readonly string[] | null = null): LayoutTab[] {
   const placed = new Set(TABS.flatMap(tab => tab.features))
   const extra = ids.filter(id => !placed.has(id))
+  const tabs = TABS.map((tab, i) => (i === 0 && extra.length > 0 ? { ...tab, features: [...tab.features, ...extra] } : tab))
 
-  return TABS.map((tab, i) => (i === 0 && extra.length > 0 ? { ...tab, features: [...tab.features, ...extra] } : tab))
+  return order === null ? tabs : sortTabs(tabs, order)
+}
+
+// ---- 設定の順番（#24） ----
+// 段の組み合わせ（どのセクションが同じ段か・左右のどちらか）とタブの組み合わせは変えず、並びだけを変える。
+//   段・タブ：中のセクションのうち、設定で最も前に書かれたものの位置の順（同じなら今の順）。
+//   同じ列・同じタブの中：設定に書いた順。
+// 書かれていないセクションは表示しないので、空いた列・段・タブは描画側で詰める。
+
+function rowIds(row: LayoutRow): readonly string[] {
+  return row.kind === 'full' ? row.ids : [...row.left, ...row.right]
+}
+
+/** 設定の中の位置（書かれていなければ最後）。 */
+function rankOf(order: readonly string[]): (id: string) => number {
+  const rank = new Map(order.map((id, i) => [id, i]))
+
+  return id => rank.get(id) ?? order.length
+}
+
+/** 位置の小さい順に並べる（同じ位置なら元の順のまま）。 */
+function sortBy<T>(items: readonly T[], key: (item: T) => number): T[] {
+  return items
+    .map((item, i) => ({ item, i, k: key(item) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map(({ item }) => item)
+}
+
+/** 段を設定の順に並べ替える。左右は固定で、各列の中だけ書いた順にする。 */
+export function sortRows(rows: readonly LayoutRow[], order: readonly string[]): LayoutRow[] {
+  const rank = rankOf(order)
+  const ids = (list: readonly string[]) => sortBy(list, rank)
+  const sorted = rows.map((row): LayoutRow =>
+    row.kind === 'full' ? { ...row, ids: ids(row.ids) } : { ...row, left: ids(row.left), right: ids(row.right) },
+  )
+
+  return sortBy(sorted, row => Math.min(...rowIds(row).map(rank)))
+}
+
+/** タブを設定の順に並べ替える。タブの中も書いた順にする。 */
+export function sortTabs(tabs: readonly LayoutTab[], order: readonly string[]): LayoutTab[] {
+  const rank = rankOf(order)
+  const sorted = tabs.map(tab => ({ ...tab, features: sortBy(tab.features, rank) }))
+
+  return sortBy(sorted, tab => Math.min(...tab.features.map(rank)))
 }
 
 /** 選ばれているタブ：保存した id が中身のあるタブならそれ、でなければ中身のある最初のタブ。 */

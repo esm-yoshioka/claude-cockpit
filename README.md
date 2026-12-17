@@ -27,7 +27,7 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 ```
 
 marketplace を追加するか聞かれたら `y`、スコープはそのまま Enter（ユーザースコープ。どのプロジェクトでも使えます）。
-続けてテスト・ビルドのコマンドの設定画面が出ます（空のままで既定のコマンドを使います）。
+続けて設定画面（テスト・ビルドのコマンド、表示するセクション）が出ます（空のままで既定のコマンド・全セクションを使います）。
 
 シェルからは：
 
@@ -69,7 +69,29 @@ claude plugin update cockpit
 | `testCommands` | テストとみなすコマンドの先頭（カンマ区切り。`*` は任意の文字列。例 `just test, task test*`） |
 | `buildCommands` | ビルドとみなすコマンドの先頭（書き方は同じ） |
 
-空なら既定（npm test、pytest、go test、cargo test、npm run build、mvn、gradle など）を使い、`default` を含めると既定に追加します。
+| `sections` | 表示するセクションの id を、表示したい順にカンマ区切りで（例 `session, turn, branch, pr, issue`） |
+
+`testCommands` と `buildCommands` は、空なら既定（npm test、pytest、go test、cargo test、npm run build、mvn、gradle など）を使い、`default` を含めると既定に追加します。
+
+`sections` は、空なら全セクションを既定の順番で出します。書かなかったセクションは表示も取得もしません。知らない id は無視します（知らない id だけなら空と同じ）。
+
+| id | セクション |
+| --- | --- |
+| `session` | セッション |
+| `turn` | ターン |
+| `tasks` | 作業計画 |
+| `branch` | ブランチ |
+| `files` | 変更ファイル |
+| `commits` | このブランチのコミット |
+| `worktrees` | ワークツリー |
+| `pr` | PR / CI |
+| `checks` | テスト・ビルド |
+| `agents` | サブエージェント |
+| `permissions` | 権限チェック |
+| `issue` | 対応中の issue |
+
+並べ替えるのは段とタブの順番と、同じ列・同じタブの中の順番です。どのセクションが同じ段か、左右のどちらに出るかは変わりません。
+たとえば `files, branch, session` なら、変更ファイルの段（全幅）→ セッション ｜ ブランチ の順になります（セッションは左のまま）。
 
 ## 開発
 
