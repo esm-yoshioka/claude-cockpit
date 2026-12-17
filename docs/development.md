@@ -43,6 +43,7 @@ hooks/features/                  セクション本体（session / turn / tasks 
 hooks/features/index.ts          セクションの一覧（表示順）
 hooks/view/pane.tsx              $.state を読んで描画
 hooks/view/layout.ts             配置（行と左右 2 列・狭いときのタブ）
+hooks/view/summary.tsx           プロンプトの上（inline）に入るときの数行の要約
 tests/                           claude plugin test のテスト
 ```
 
@@ -50,6 +51,7 @@ tests/                           claude plugin test のテスト
 
 `hooks/features/` に `Feature` を実装し、`hooks/features/index.ts` の `FEATURES` に加えます。
 配置は `hooks/view/layout.ts` で決めるので、そこにも足します（足し忘れは最後に全幅、概要タブの末尾に出ます）。
+プロンプトの上（inline）の要約（`hooks/view/summary.tsx`）には自動では載りません。載せるときは、そこに 1 行を作る関数を足して `summaryLines` に並べます。
 
 - `collect(ctx)`：定期取得。`ctx.run(argv)` で git / gh を実行する。`ctx.activeIssue` は対応中の issue 番号。
   例外を投げるとそのセクションだけにエラーを表示します。

@@ -9,6 +9,7 @@ import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { configuredOrder, enabledFeatures } from '../features'
 import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidths, pickTab, rowsFor, savedTab, tabsFor } from './layout'
+import { isInlineSummary, renderSummary, summaryLines } from './summary'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
 export const GH_LOGIN_TEXT = 'gh auth login が必要'
@@ -70,6 +71,18 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<Ren
   // 設定（sections）で選んだセクションだけ。並びは段・タブの組み立て（rowsFor / tabsFor）で設定の順にする。
   const applicable = enabledFeatures().filter(feature => isApplicable(feature, snap.repo, snap.gh))
   const byId = new Map(applicable.map(feature => [feature.id, feature]))
+
+  const header = headerRow($, ui, snap, busy, e.props.placement)
+  const repoLine = snap.updatedAt !== null ? repoNotice(ui, snap.repo) : null
+  const ghLine = snap.updatedAt !== null && snap.repo.kind === 'github' ? ghNotice(ui, snap.gh) : null
+
+  // プロンプトの上（inline）では、全セクションを積まずに数行の要約にする（#25。view/summary.tsx）。
+  if (isInlineSummary(e.props.placement, e.props.scroll?.bodyRows)) {
+    const enabled = new Set(applicable.map(feature => feature.id))
+    const lines = summaryLines({ snapshot: snap, featureState, live, now, enabled })
+
+    return renderSummary(ui, lines, header, repoLine, ghLine)
+  }
 
   const renderBody = (feature: Feature, columns: number): RenderElement | null => {
     const result = snap.sections[feature.id]
@@ -186,21 +199,36 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<Ren
 
   return (
     <Box flexDirection="column" gap={1}>
-      <Box flexDirection="row" justifyContent="space-between" gap={1}>
-        <Text bold wrap="truncate">
-          {heading(snap.repo)}
-        </Text>
-        <Box flexDirection="row" gap={1}>
-          <Text dimColor>{statusText(snap, busy)}</Text>
-          {e.props.placement === 'full' && <Text dimColor>Esc で戻る</Text>}
-          <Button key="refresh" onPress={() => refresh($)}>
-            更新
-          </Button>
-        </Box>
-      </Box>
-      {snap.updatedAt !== null && repoNotice(ui, snap.repo)}
-      {snap.updatedAt !== null && snap.repo.kind === 'github' && ghNotice(ui, snap.gh)}
+      {header}
+      {repoLine}
+      {ghLine}
       {sections}
+    </Box>
+  )
+}
+
+/** ペインの見出しの行：リポジトリ・更新時刻（全画面なら「Esc で戻る」）・更新ボタン。 */
+function headerRow(
+  $: EngineInterface,
+  ui: ReturnType<EngineInterface['ui']['resolve']>,
+  snap: CockpitSnapshot,
+  busy: boolean,
+  placement: string,
+): RenderElement {
+  const { Box, Text, Button } = ui
+
+  return (
+    <Box key="header" flexDirection="row" justifyContent="space-between" gap={1}>
+      <Text bold wrap="truncate">
+        {heading(snap.repo)}
+      </Text>
+      <Box flexDirection="row" gap={1}>
+        <Text dimColor>{statusText(snap, busy)}</Text>
+        {placement === 'full' && <Text dimColor>Esc で戻る</Text>}
+        <Button key="refresh" onPress={() => refresh($)}>
+          更新
+        </Button>
+      </Box>
     </Box>
   )
 }
