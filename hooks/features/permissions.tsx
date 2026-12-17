@@ -71,11 +71,11 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
-/** 実行しようとした内容の 1 行の要約（マスクしてから縮める）。 */
+/** 実行しようとした内容の 1 行の要約（マスクしてから縮める。summarizeToolInput もマスクしてから縮める）。 */
 export function describeInput(input: CockpitJson): string {
-  const masked = maskJson(input)
-  const summary = summarizeToolInput(masked)
+  const summary = summarizeToolInput(input)
   if (summary.length > 0) return summary
+  const masked = maskJson(input)
   if (masked === null || (typeof masked === 'object' && Object.keys(masked).length === 0)) return ''
 
   return clip(JSON.stringify(masked).replace(/\s+/g, ' '), MAX_SUMMARY)

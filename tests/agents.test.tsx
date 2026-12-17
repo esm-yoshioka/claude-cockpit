@@ -6,6 +6,7 @@ import type { AgentInfo, AgentSpawnInput, On, ToolCallInput } from 'claude-code'
 
 import { runReducers } from '../hooks/core/feature'
 import type { Feature } from '../hooks/core/feature'
+import { MASK } from '../hooks/core/mask'
 import {
   capJson,
   MAX_TEXT,
@@ -274,6 +275,35 @@ test('agent.start / agent.end / turn.start の値', async () => {
   expect(toAgentEnd({ ...end('a1'), agentId: undefined })).toBe(null)
   expect(toAgentEnd(end('a1', 'error'))).toEqual(expect.objectContaining({ agentId: 'a1', ok: false, reason: 'error' }))
   expect(toTurnStart({ text: 'やって', turnId: 't1' })).toEqual({ turnId: 't1', agentId: null, text: 'やって' })
+})
+
+test('タスク・ツール呼び出しの要約・回答は、資格情報をマスクしてから保存する（#19）', () => {
+  const token = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+  const started = toAgentStart(spawnInput({ prompt: `GITHUB_TOKEN=${token} で gh を使って調べて` }), {
+    model: MODEL,
+    agentId: 'a1',
+  })!
+  let state = runReducers([agentsFeature], {}, 'agent.start', started, 1000)
+  for (const command of [
+    `curl -H "Authorization: Bearer ${'abc.def-' + '123456'}" https://api.example.com`,
+    // 要約の長さを超える位置のトークンも、切る前にマスクする
+    `${'a'.repeat(110)} ${token}`,
+    'npm test',
+  ]) {
+    const call = toToolCall({ tool: 'Bash', command, agentId: 'a1' } as ToolCallInput, { result: null })
+    state = runReducers([agentsFeature], state, 'tool.call', call, 2000)
+  }
+  state = runReducers([agentsFeature], state, 'agent.end', toAgentEnd(end('a1', 'answer', `トークンは ${token} でした`))!, 3000)
+
+  expect(JSON.stringify(state)).not.toContain('a1B2c3')
+  const agent = (state.agents as { agents: AgentRecord[] }).agents[0]!
+  expect(agent.task).toBe(`GITHUB_TOKEN=${MASK} で gh を使って調べて`)
+  expect(agent.recent.map(use => use.summary)).toEqual([
+    `curl -H "Authorization: ${MASK}" https://api.example.com`,
+    `${'a'.repeat(110)} ghp_${MASK}`,
+    'npm test',
+  ])
+  expect(agent.answer).toBe(`トークンは ghp_${MASK} でした`)
 })
 
 test('終わったエージェントの次のターン（turn.start）で実行中に戻る', async ($, on) => {
