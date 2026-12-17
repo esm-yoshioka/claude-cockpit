@@ -36,6 +36,8 @@ const REFRESH_INTERVAL_MS = 2 * 60 * 1000
 
 // 再読み込みでは every が止まるので、ここで持つのは同じ読み込み内の二重登録よけ。
 let timer: Timer | undefined
+/** ペインの描画が拒否された面（#22）。以後この読み込みの間は、時計を部品（Client）で描かない。 */
+const noTickSurfaces = new Set<string>()
 
 /** プロンプトで見つけた issue 番号を保存し、変わったらペインを更新する。失敗は無視する。 */
 async function rememberIssue($: EngineInterface, number: number): Promise<void> {
@@ -177,7 +179,13 @@ export const register: Register = (on, options) => {
     // セッションの開始時に開いて待っていたペインが描かれたら、1 回取得する。
     refreshWhenPlaced($)
 
-    return renderPane($, e)
+    return renderPane($, e, { canTick: !noTickSurfaces.has(e.surface) })
+  }).catch(async ($, e) => {
+    // 描いたツリーが拒否されたら（時計の部品 Client を受け付けない Claude Code など）、その面では部品を使わず、
+    // 描画したときの値で止まった表示で描き直す（#22）。この読み込みの間は覚えておき、毎回拒否されないようにする。
+    noTickSurfaces.add(e.surface)
+
+    return renderPane($, e, { canTick: false })
   })
 
   // セッション情報（#8）：直近のターンの effort を覚える（メインのターンだけ）。書き込みはタイマーで後から。

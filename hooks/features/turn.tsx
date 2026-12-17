@@ -12,7 +12,8 @@
 // エラーには含めず、あれば「拒否 N」として別に出す。コストは出さない。
 import type { CockpitJson } from '../../types'
 import type { Feature } from '../core/feature'
-import { formatElapsed } from './agents'
+import { formatElapsed } from '../core/format'
+import { tickerLine } from '../view/ticker'
 
 export type TurnEndReason = 'answer' | 'aborted' | 'refusal' | 'error'
 
@@ -143,6 +144,7 @@ export function errorCount(turn: TurnLocal): number {
   return turn.toolErrors + (turn.reason === 'error' ? 1 : 0)
 }
 
+/** 状態の行（実行中は経過時間、終わっていれば所要時間）。描画は render の tickerLine で、時計の部分だけ描き直す（#22）。 */
 export function statusLine(turn: TurnLocal, now: number): string {
   if (turn.reason === null) return `● ${RUNNING_LABEL} · ${formatElapsed(now - turn.startedAt)}`
 
@@ -172,9 +174,19 @@ export const turnFeature: Feature = {
 
     return (
       <Box flexDirection="column">
-        <Text color={color} wrap="truncate">
-          {statusLine(turn, view.now)}
-        </Text>
+        {turn.reason === null ? (
+          tickerLine(
+            ui,
+            view,
+            'turn',
+            { kind: 'elapsed', startedAt: turn.startedAt, endedAt: null, before: `● ${RUNNING_LABEL} · `, after: '' },
+            { color },
+          )
+        ) : (
+          <Text color={color} wrap="truncate">
+            {statusLine(turn, view.now)}
+          </Text>
+        )}
         <Text color={errorCount(turn) > 0 ? 'error' : undefined} wrap="truncate">
           {countsLine(turn)}
         </Text>

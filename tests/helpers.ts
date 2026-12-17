@@ -97,11 +97,32 @@ export function cockpit($: TestEngine, args = '') {
   })
 }
 
-/** ペインを描画して、Text の文字列をすべて返す。 */
+/** 描いたペイン（mount の結果）の読み取りに使う部分。 */
+type Drawing = {
+  findAll: (query: { type?: string; key?: string; in?: string }) => Promise<{ type: string; key: string | undefined; text: string }[]>
+}
+
+/**
+ * 描いたペインの Text の文字列を、上から順にすべて返す。
+ * 時計などの部品（Client、#22）は、その部品が描いた Text をその位置に入れる。
+ */
+export async function shownIn(ui: Drawing): Promise<string[]> {
+  const shown: string[] = []
+  for (const node of await ui.findAll({})) {
+    if (node.type === 'Text') shown.push(node.text)
+    if (node.type === 'Client' && node.key !== undefined) {
+      for (const inner of await ui.findAll({ type: 'Text', in: node.key })) shown.push(inner.text)
+    }
+  }
+
+  return shown
+}
+
+/** ペインを描画して、Text の文字列をすべて返す（部品が描いた分も）。 */
 export async function texts(surface: (typeof SURFACES)[number], $: TestEngine) {
   const ui = await $.ui.mount({ ...PANE, surface })
-  const found = await ui.findAll({ type: 'Text' })
+  const found = await shownIn(ui)
   await ui.unmount()
 
-  return found.map(node => node.text)
+  return found
 }

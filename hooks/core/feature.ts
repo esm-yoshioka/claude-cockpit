@@ -171,6 +171,11 @@ export type ViewContext = {
   /** 描画中に読んだ権限モードと effort（変わるとペインが描き直される）。 */
   live: SessionLive
   /**
+   * 時間で変わる部分を部品（Client。view/ticker.tsx の tickerLine）で描き直してよいか（#22）。
+   * false なら描画したときの値で止まった表示にする（Client を含むペインが拒否されたあとの描き直しなど）。
+   */
+  canTick: boolean
+  /**
    * サブエージェントのカードで選んで詳細を開いているエージェントの id（#26。ログの絞り込みに使う）。
    * 選んでいない・サブエージェントのセクションを出していないときは null（無ければ null と同じ）。
    */

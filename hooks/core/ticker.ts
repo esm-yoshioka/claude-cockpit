@@ -1,0 +1,107 @@
+// 部分だけ定期的に描き直す部品（ticker）の、描く中身（#22）。
+//
+// ペイン全体は $.state が変わったときにしか描き直されない。経過時間のように時間で変わる部分だけを、
+// ClientModule（client/ticker.tsx）の surface.every で定期的に描き直す。
+//
+//   core/ticker.ts     部品の種類と、ある時刻の 1 行の文字列（純関数。フックとサーフェスモジュールの両方が使う）
+//   view/ticker.tsx    フック側：Client を置くか、描画したときの値で止まった Text を置くかを決める
+//   client/ticker.tsx  サーフェスモジュール：surface.every で時刻を進めて描き直す。失敗したら止まった表示に戻す
+//
+// 種類を足すとき（#27 の区切り線など）は TickerSpec と TICKER_KINDS に足すだけで、
+// 置き方（view/ticker.tsx）と動かし方・失敗時の扱い（client/ticker.tsx）はそのまま使える。
+// ここは $ も要素も使わない（サーフェスモジュールから読み込むため）。
+import { formatElapsed } from './format'
+
+/**
+ * 経過時間（#22）：`before + 経過時間 + after` の 1 行。
+ * endedAt があれば止まった時計（endedAt - startedAt）で、タイマーで描き直さない。
+ */
+export type ElapsedTicker = {
+  kind: 'elapsed'
+  startedAt: number
+  endedAt: number | null
+  before: string
+  after: string
+}
+
+/** 部品の種類（kind で見分ける）。種類を足すときはここに足す。値は JSON にできる形だけにする（Client の props で渡す）。 */
+export type TickerSpec = ElapsedTicker
+
+/** 1 行の見た目（Text にそのまま渡す）。 */
+export type TickerStyle = {
+  color?: string
+  bold?: boolean
+  dimColor?: boolean
+}
+
+/** ある時点で描く 1 コマの条件。 */
+export type TickerFrame = {
+  /** その時点の時刻（epoch ms）。 */
+  now: number
+  /** 描く領域の幅（セル数）。 */
+  columns: number
+  /** 見る人が動きを減らすよう求めているか（surface.isMotionReduced。止まった表示では false）。 */
+  isMotionReduced: boolean
+  /** 描き直しの回数（動きのコマ送りに使う。止まった表示では 0）。 */
+  ticks: number
+}
+
+type TickerKind<S> = {
+  /** 描き直しの間隔（ms）。 */
+  intervalMs: number
+  /** 時間で変わるか。false なら Client を置かず、止まった Text だけを描く。 */
+  isRunning: (spec: S) => boolean
+  /** そのコマの 1 行。 */
+  text: (spec: S, frame: TickerFrame) => string
+}
+
+type KindsOf<T extends { kind: string }> = { [K in T['kind']]: TickerKind<Extract<T, { kind: K }>> }
+
+export const TICKER_KINDS: KindsOf<TickerSpec> = {
+  elapsed: {
+    intervalMs: 1000,
+    isRunning: spec => spec.endedAt === null,
+    text: (spec, frame) => `${spec.before}${formatElapsed((spec.endedAt ?? frame.now) - spec.startedAt)}${spec.after}`,
+  },
+}
+
+function kindOf(spec: TickerSpec): TickerKind<TickerSpec> {
+  return TICKER_KINDS[spec.kind] as TickerKind<TickerSpec>
+}
+
+export function tickerInterval(spec: TickerSpec): number {
+  return kindOf(spec).intervalMs
+}
+
+export function isTickerRunning(spec: TickerSpec): boolean {
+  return kindOf(spec).isRunning(spec)
+}
+
+export function tickerText(spec: TickerSpec, frame: TickerFrame): string {
+  return kindOf(spec).text(spec, frame)
+}
+
+/** 止まった表示（描画したときの値）の 1 コマ。 */
+export function stillFrame(now: number, columns: number): TickerFrame {
+  return { now, columns, isMotionReduced: false, ticks: 0 }
+}
+
+/** Client（client/ticker.tsx）に渡す props。 */
+export type TickerProps = {
+  spec: TickerSpec
+  style: TickerStyle
+  /** ペインを描画したときの時刻（$.clock.now()）。部品はここから時刻を進める。 */
+  at: number
+  /** 描画したときの値の 1 行。部品が失敗したらこれを描く。 */
+  still: string
+}
+
+/**
+ * 部品の中の時刻：描画したときの時刻 at に、props を受け取ってからの経過を足す。
+ * 経過は「タイマーが進んだ回数 × 間隔」と「実際の経過（Date.now() の差）」の大きいほう
+ * （タイマーが遅れても実際の時刻に追いつき、時計が止まった環境でもタイマーの分は進む）。
+ * 時刻そのものではなく差を使うので、フックと描画側の時計がずれていても影響しない。
+ */
+export function tickerNow(at: number, ticks: number, intervalMs: number, sinceMs: number): number {
+  return at + Math.max(ticks * intervalMs, Number.isFinite(sinceMs) ? sinceMs : 0, 0)
+}

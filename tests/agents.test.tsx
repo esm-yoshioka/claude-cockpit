@@ -33,7 +33,7 @@ import {
   cardsPerRow,
   shortModel,
 } from '../hooks/features/agents'
-import { cockpit, engine, GITHUB, PANE, SURFACES } from './helpers'
+import { cockpit, engine, GITHUB, PANE, shownIn, SURFACES } from './helpers'
 import type { TestEngine } from './helpers'
 
 const MODEL = 'claude-haiku-4-5-20251001'
@@ -116,10 +116,10 @@ async function shownTexts($: TestEngine, surface: (typeof SURFACES)[number], col
     const tabs = await ui.findAll({ type: 'Button' })
     if (tabs.some(node => node.key === tabKey('agents'))) await ui.press({ key: tabKey('agents') })
   }
-  const found = await ui.findAll({ type: 'Text' })
+  const found = await shownIn(ui)
   await ui.unmount()
 
-  return found.map(node => node.text)
+  return found
 }
 
 /** ペインを描画して Button を押す。 */
@@ -342,7 +342,7 @@ test('カード：モデル・種類・タスク・状態・経過時間・ト�
   for (const surface of SURFACES) {
     const shown = await shownTexts($, surface)
     expect(shown).toContain(AGENTS_TITLE)
-    // 種類とモデルは 3 行目にまとめて薄く
+    // 種類とモデルは 2 行目にまとめて薄く（3 行目は経過時間の行、#22）
     expect(shown).toContain('Explore · haiku-4-5')
     expect(shown.some(text => text.startsWith('general-purpose · '))).toBe(true)
     expect(shown).toContain('イベントの流れを調査')
