@@ -6,18 +6,11 @@
 /** 1 行：全幅か、左右の 2 列。各側は上から積むセクションの id。 */
 export type LayoutRow =
   | { kind: 'full'; ids: readonly string[] }
-  | {
-      kind: 'pair'
-      left: readonly string[]
-      right: readonly string[]
-      /** 左の列が取る割合（既定 0.5）。右の列が MIN_COLUMN_WIDTH を割るときは半々にする。 */
-      leftShare?: number
-    }
+  | { kind: 'pair'; left: readonly string[]; right: readonly string[] }
 
 export const ROWS: readonly LayoutRow[] = [
   // 今の状況
-  // ブランチ・PR・権限チェックは短いので右を狭く、セッションのゲージに幅を回す。
-  { kind: 'pair', left: ['session'], right: ['branch', 'pr', 'permissions'], leftShare: 0.6 },
+  { kind: 'pair', left: ['session'], right: ['branch', 'pr', 'permissions'] },
   { kind: 'pair', left: ['turn'], right: ['checks'] },
   // 作業の中身
   { kind: 'full', ids: ['tasks'] },
@@ -69,11 +62,17 @@ export function pairWidth(columns: number): number {
   return Math.floor((columns - COLUMN_GAP) / 2)
 }
 
-/** 2 列にしたときの左右の幅。右が MIN_COLUMN_WIDTH を割るなら半々。 */
-export function pairWidths(columns: number, leftShare = 0.5): [number, number] {
+/**
+ * 2 列にしたときの左が取る割合。右（ブランチ・PR・権限チェック、テスト・ビルド、コミット）は短いので狭くし、
+ * 左（セッションのゲージなど）に幅を回す。右の列の位置を段で揃えるため、2 列の段はすべて同じ割合にする（#30）。
+ */
+export const PAIR_LEFT_SHARE = 0.6
+
+/** 2 列にしたときの左右の幅（どの段も同じ）。右が MIN_COLUMN_WIDTH を割るなら半々。 */
+export function pairWidths(columns: number): [number, number] {
   const inner = columns - COLUMN_GAP
-  const left = Math.floor(inner * leftShare)
-  if (leftShare === 0.5 || inner - left < MIN_COLUMN_WIDTH || left < MIN_COLUMN_WIDTH) {
+  const left = Math.floor(inner * PAIR_LEFT_SHARE)
+  if (inner - left < MIN_COLUMN_WIDTH || left < MIN_COLUMN_WIDTH) {
     const half = pairWidth(columns)
 
     return [half, half]

@@ -173,7 +173,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
       if (left.length === 0 || right.length === 0 || !canPair(width)) {
         return [<Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>]
       }
-      const [leftWidth, rightWidth] = pairWidths(width, row.leftShare)
+      const [leftWidth, rightWidth] = pairWidths(width)
 
       return [
         <Box key={`row-${r}`} flexDirection="row" gap={COLUMN_GAP}>

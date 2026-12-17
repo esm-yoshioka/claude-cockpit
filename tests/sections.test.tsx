@@ -76,7 +76,7 @@ test('段：中のセクションのうち最も前に書かれたものの順�
   expect(rows).toEqual([
     { kind: 'full', ids: ['issue'] },
     { kind: 'pair', left: ['files'], right: ['commits'] },
-    { kind: 'pair', left: ['session'], right: ['permissions', 'pr', 'branch'], leftShare: 0.6 },
+    { kind: 'pair', left: ['session'], right: ['permissions', 'pr', 'branch'] },
     { kind: 'pair', left: ['turn'], right: ['checks'] },
     // 書かれていない段は今の順のまま最後に
     { kind: 'full', ids: ['tasks'] },
