@@ -5,6 +5,7 @@
 //   core/repo.ts     git リポジトリ／GitHub origin／gh ログインの判定
 //   core/refresh.ts  取得して $.state に書く
 //   core/state.ts    $.state の定義と読み書き、イベントを各 feature の reducer に通す
+//   core/startup.ts  セッションの開始時にペインを開く（設定 openOnStart）
 //   core/events.ts   エンジンのイベントを reducer に渡す形（CockpitEvents）に変換する
 //   features/        セクション本体（各 issue で追加）
 //   view/pane.tsx    $.state を読んで描画
@@ -25,6 +26,7 @@ import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } fr
 import { isPaneOpen, PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
 import { applyEvent, readPaneShown, saveSessionEffort, setPaneShown } from './core/state'
+import { isOpenOnStart, openOnStart, refreshWhenPlaced, resetStartup } from './core/startup'
 import { configureChecks } from './features/checks'
 import { renderPane } from './view/pane'
 
@@ -68,6 +70,9 @@ async function applyAgentUsage($: EngineInterface, agentId: string): Promise<voi
 export const register: Register = (on, options) => {
   // テスト・ビルド（#13）：設定（userConfig）のコマンドのパターンを読み込む（設定を変えると読み込み直される）。
   configureChecks(options)
+  // セッションの開始時にペインを開く（#28）：設定（userConfig の openOnStart）。既定はオフ。
+  const shouldOpenOnStart = isOpenOnStart(options)
+  resetStartup()
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -77,6 +82,14 @@ export const register: Register = (on, options) => {
     })
     timer?.cancel()
     timer = $.clock.every(REFRESH_INTERVAL_MS, () => refreshInBackground($))
+    // open はタイマーで後から行い、セッションの開始を待たせない。
+    if (shouldOpenOnStart) {
+      $.clock.after(0, () => {
+        openOnStart($).catch(() => {
+          // 開けなくても /cockpit で開ける。
+        })
+      })
+    }
 
     return next(e)
   })
@@ -157,7 +170,12 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => renderPane($, e))
+  on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => {
+    // セッションの開始時に開いて待っていたペインが描かれたら、1 回取得する。
+    refreshWhenPlaced($)
+
+    return renderPane($, e)
+  })
 
   // セッション情報（#8）：直近のターンの effort を覚える（メインのターンだけ）。書き込みはタイマーで後から。
   on('classic.Stop', async ($, e, next) => {

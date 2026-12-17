@@ -115,3 +115,15 @@ export async function readPaneShown($: EngineInterface): Promise<boolean> {
 export async function setPaneShown($: EngineInterface, value: boolean): Promise<void> {
   if ((await read($, isPaneShown)) !== value) await update($, isPaneShown, () => value)
 }
+
+// セッションの開始時にペインを開いたか（#28）。$.state は再読み込みでも残るので、
+// 再読み込み・有効化の session.start で開き直さない（人が閉じたペインを勝手に戻さない）。
+const isOpenOnStartClaimed = atom({ plugin: 'cockpit', key: 'isOpenOnStartClaimed' } as const, false)
+
+/** このセッションでまだ開いていなければ印をつけて true を返す（2 回目からは false）。 */
+export async function claimOpenOnStart($: EngineInterface): Promise<boolean> {
+  if (await read($, isOpenOnStartClaimed)) return false
+  await update($, isOpenOnStartClaimed, () => true)
+
+  return true
+}
