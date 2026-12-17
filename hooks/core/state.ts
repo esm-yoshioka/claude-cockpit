@@ -134,3 +134,35 @@ export async function claimOpenOnStart($: EngineInterface): Promise<boolean> {
 
   return true
 }
+
+/**
+ * 会話の入れ替え（/clear・再開・分岐・巻き戻し、#29）で持ち越す値。
+ * $.state はセッションごとに持たれるので、/clear で新しいセッションになると初期値に戻る。
+ * 取得結果（snapshot）は取り直し、イベント由来の状態（featureState）と表示上の状態（viewState）は持ち越さない。
+ */
+export type CarriedState = {
+  /** 直近のターンの effort（次のターンまで空にしない）。 */
+  effort: string | null
+  /** ペインを開いているか（ペインは /clear のあとも開いたまま。フッターのモードラベルを消し続ける）。 */
+  isPaneShown: boolean
+  /** 開始時に開いたか（入れ替えのあとの再読み込みで開き直さない）。 */
+  isOpenOnStartClaimed: boolean
+}
+
+/** 入れ替えの前に読む。 */
+export async function readCarriedState($: EngineInterface): Promise<CarriedState> {
+  const [effort, shown, claimed] = await Promise.all([
+    read($, sessionEffort),
+    read($, isPaneShown),
+    read($, isOpenOnStartClaimed),
+  ])
+
+  return { effort, isPaneShown: shown, isOpenOnStartClaimed: claimed }
+}
+
+/** 入れ替えのあとに書き戻す（初期値と同じ値は書かない）。 */
+export async function restoreCarriedState($: EngineInterface, carried: CarriedState): Promise<void> {
+  if (carried.effort !== null) await update($, sessionEffort, () => carried.effort)
+  if (carried.isPaneShown) await update($, isPaneShown, () => true)
+  if (carried.isOpenOnStartClaimed) await update($, isOpenOnStartClaimed, () => true)
+}
