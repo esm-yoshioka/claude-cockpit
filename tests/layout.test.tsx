@@ -104,12 +104,45 @@ test('2 列にするのは各列が 36 桁以上取れるときだけ', () => {
   expect(pairWidth(120)).toBe(59)
 })
 
-test('左を広く取る行（セッション ｜ ブランチ・PR）は、右が 36 桁を割るなら半々', () => {
-  expect(pairWidths(120)).toEqual([59, 59])
-  expect(pairWidths(112, 0.6)).toEqual([66, 44])
+test('2 列の幅は左 6 : 右 4、右が 36 桁を割るなら半々', () => {
+  // WQHD の dock（約 112 桁）
+  expect(pairWidths(112)).toEqual([66, 44])
+  expect(pairWidths(120)).toEqual([70, 48])
   // フル HD の dock（約 84 桁）では右が 36 桁を割るので半々
-  expect(pairWidths(84, 0.6)).toEqual([41, 41])
-  expect(ROWS[0]).toEqual({ kind: 'pair', left: ['session'], right: ['branch', 'pr', 'permissions'], leftShare: 0.6 })
+  expect(pairWidths(84)).toEqual([41, 41])
+})
+
+// #30：段ごとに割合が違うと、右の列の始まる位置が段でずれる。
+test('2 列の段はどれも同じ幅で分ける（ターン ｜ テスト・ビルドもセッションの段と同じ）', async ($, on) => {
+  engine(on, GITHUB)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('tool.check', () => ({ decision: 'allow' }))
+  on('tool.call', () => ({ result: 'ok', text: 'ok' }))
+  await $.session.start({ cwd: '/work/repo', surface: 'terminal', isInteractive: true })
+  await cockpit($)
+  // ターン ｜ テスト・ビルド の段に中身を入れる
+  await $.turn.start({ turnId: 't1', text: 'テストを流して' })
+  await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
+
+  for (const columns of [84, 112]) {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: columns } })
+    const tree = await ui.drawn()
+    await ui.unmount()
+    const pairs: number[][] = []
+    type Node = { props?: { key?: string; width?: number }; children?: unknown[] }
+    const walk = (node: unknown) => {
+      if (typeof node !== 'object' || node === null) return
+      const kids = ((node as Node).children ?? []) as Node[]
+      const left = kids.find(kid => kid?.props?.key === 'left')
+      const right = kids.find(kid => kid?.props?.key === 'right')
+      if (left && right) pairs.push([left.props?.width ?? -1, right.props?.width ?? -1])
+      kids.forEach(walk)
+    }
+    walk(tree)
+    // ターン ｜ テスト・ビルド の段も、セッションの段と同じ幅（112 桁なら 6 : 4。前は半々だった）
+    expect(pairs.length).toBeGreaterThanOrEqual(1)
+    for (const pair of pairs) expect(pair).toEqual(pairWidths(columns))
+  }
 })
 
 test('配置に無いセクションは最後に全幅、概要タブの末尾に出る。タブの選択は中身のあるものから', () => {
