@@ -1,5 +1,6 @@
 // エンジンのイベントを、feature の reducer に渡す形（CockpitEvents）に変換する。
 // reducer の結果は $.state に載るので、値は JSON にできる形にし、長い文字列は切り詰める。
+// 文字列はすべて制御文字（ESC シーケンスなど）を取り除いてから渡す（#20）。
 import type {
   AgentSpawnInput,
   AgentSpawnResult,
@@ -13,6 +14,7 @@ import type {
 } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
+import { stripControl } from './control'
 import type {
   CockpitAgentEnd,
   CockpitAgentStart,
@@ -40,14 +42,19 @@ const MAX_DEPTH = 6
 
 const ELLIPSIS = '…'
 
-/** 長い文字列を先頭 max 文字に切る（切ったら末尾に "…"）。 */
+/** 制御文字を取り除き、長い文字列を先頭 max 文字に切る（切ったら末尾に "…"）。 */
 export function capText(text: string, max = MAX_TEXT): string {
+  return cut(stripControl(text), max)
+}
+
+function cut(text: string, max: number): string {
   return text.length > max ? text.slice(0, max) + ELLIPSIS : text
 }
 
 /**
  * 任意の値を JSON にできる形に縮める：文字列・配列・キーの数・深さを制限し、
- * 関数や undefined は落とす。文字列は合計 MAX_TOTAL_TEXT 文字まで（MAX_SHORT_TEXT 以下の短いものは残す）。
+ * 関数や undefined は落とす。文字列は制御文字を取り除いてから、合計 MAX_TOTAL_TEXT 文字まで
+ * （MAX_SHORT_TEXT 以下の短いものは残す）。
  */
 export function capJson(value: unknown): CockpitJson {
   const budget = { left: MAX_TOTAL_TEXT }
@@ -59,9 +66,10 @@ function capValue(value: unknown, depth: number, budget: { left: number }): Cock
   if (value === null) return null
   switch (typeof value) {
     case 'string': {
-      const max = value.length <= MAX_SHORT_TEXT ? value.length : Math.min(MAX_TEXT, budget.left)
-      const text = capText(value, max)
-      budget.left = Math.max(0, budget.left - Math.min(value.length, max))
+      const clean = stripControl(value)
+      const max = clean.length <= MAX_SHORT_TEXT ? clean.length : Math.min(MAX_TEXT, budget.left)
+      const text = cut(clean, max)
+      budget.left = Math.max(0, budget.left - Math.min(clean.length, max))
 
       return text
     }
@@ -101,20 +109,22 @@ function toolArgs(e: object): CockpitJson {
 
 export function toToolCall(e: ToolCallInput, result: ToolCallResult): CockpitToolCall {
   const base = {
-    tool: e.tool,
+    tool: stripControl(e.tool),
     toolUseId: e.tool_use_id || null,
     agentId: e.agentId ?? null,
     input: toolArgs(e),
   }
   if (result.deny !== undefined) return { ...base, outcome: 'denied', text: capText(result.deny), result: null }
-  const text = typeof result.text === 'string' ? result.text : typeof result.result === 'string' ? result.result : ''
+  const text = stripControl(
+    typeof result.text === 'string' ? result.text : typeof result.result === 'string' ? result.result : '',
+  )
   // テストの集計行などは出力の末尾にあるので、切り詰めたときは末尾も別に残す。
   const tail = text.length > MAX_TEXT ? { tail: ELLIPSIS + text.slice(-MAX_TAIL) } : {}
 
   return {
     ...base,
     outcome: result.isError === true ? 'error' : 'ok',
-    text: capText(text),
+    text: cut(text, MAX_TEXT),
     ...tail,
     result: capJson(result.result),
   }
@@ -125,13 +135,13 @@ type ToolCheckVerdict = { decision: 'allow' | 'ask' | 'deny'; reason?: string; r
 
 export function toToolCheck(e: ToolCheckEvent, verdict: ToolCheckVerdict): CockpitToolCheck {
   return {
-    tool: e.tool,
+    tool: stripControl(e.tool),
     toolUseId: e.tool_use_id || null,
     agentId: e.agentId ?? null,
     input: capJson(e.input),
     decision: verdict.decision,
     reason: verdict.reason === undefined ? null : capText(verdict.reason),
-    rule: verdict.rule ?? null,
+    rule: verdict.rule === undefined ? null : capText(verdict.rule),
   }
 }
 
@@ -143,12 +153,12 @@ export function toAgentStart(e: AgentSpawnInput, result: AgentSpawnResult): Cock
     agentId: result.agentId,
     toolUseId: e.tool_use_id || null,
     parentAgentId: e.parentAgentId ?? null,
-    subagentType: e.subagentType,
+    subagentType: stripControl(e.subagentType),
     description: capText(e.description, 200),
     prompt: capText(e.prompt),
     // フックが空のモデル名を返したときは、呼び出しの指定 → 親のモデルの順に使う。
-    model: result.model || e.model || e.parentModel,
-    name: e.name ?? null,
+    model: stripControl(result.model || e.model || e.parentModel),
+    name: e.name === undefined ? null : stripControl(e.name),
     background: e.background,
     fork: e.fork,
     isResume: e.resume !== undefined,
@@ -180,14 +190,14 @@ export function toAgentEnd(e: TurnCompleteInput): CockpitAgentEnd | null {
 
 export function toVcsIsolate(e: VcsIsolateInput, result: VcsIsolateResult): CockpitVcsIsolate {
   return {
-    name: e.name,
-    from: e.from,
+    name: stripControl(e.name),
+    from: stripControl(e.from),
     for: e.for,
     agentId: e.agentId ?? null,
     parentAgentId: e.parentAgentId ?? null,
-    path: result.path ?? null,
+    path: result.path === undefined ? null : stripControl(result.path),
     vcs: result.vcs ?? null,
-    branch: result.branch ?? null,
+    branch: result.branch === undefined ? null : stripControl(result.branch),
     denied: result.deny === undefined ? null : capText(result.deny),
   }
 }
@@ -200,7 +210,7 @@ export async function readAgentUsage($: EngineInterface, agentId: string): Promi
 
   return {
     agentId,
-    model: info.model ?? null,
+    model: info.model === undefined ? null : stripControl(info.model),
     tokens: info.tokenCount,
     contextWindow: info.contextWindowSize ?? null,
   }

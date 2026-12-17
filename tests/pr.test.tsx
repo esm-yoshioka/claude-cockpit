@@ -240,3 +240,28 @@ test('gh の JSON を描画に要る形に縮める', async () => {
   expect(ciSummary({ success: 0, failure: 3, pending: 0 })).toBe('CI: 失敗 3')
   expect(ciSummary({ success: 0, failure: 0, pending: 0 })).toBe(null)
 })
+
+test('gh の結果の ESC シーケンスなどの制御文字は、取り除いて表示する（#20）', async ($, on) => {
+  engine(
+    on,
+    prWorld(
+      prJson({
+        number: 7,
+        title: '\x1b]0;乗っ取ったタイトル\x07\x1b[2J\x1b[31mログインを直す\x1b[0m',
+        state: 'OPEN',
+        isDraft: false,
+        reviewDecision: '',
+        url: 'https://github.com/octo/hello/pull/7',
+        statusCheckRollup: [failure('\x1b[1Ae2e\x9b0m')],
+      }),
+    ),
+  )
+  await start($)
+
+  for (const surface of SURFACES) {
+    const shown = await texts(surface, $)
+    expect(shown.join('\n')).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/)
+    expect(shown).toContain('#7 ログインを直す')
+    expect(shown.join('\n')).toContain('e2e')
+  }
+})

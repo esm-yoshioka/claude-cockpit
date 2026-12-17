@@ -34,6 +34,8 @@ hooks/core/issue.ts              対応中 issue 番号の検出と保存（$.st
 hooks/core/refresh.ts            取得して $.state に書く
 hooks/core/state.ts              $.state の定義と読み書き、イベントを各 feature の reducer に通す
 hooks/core/events.ts             エンジンのイベントを reducer に渡す形（CockpitEvents）に変換・切り詰める
+hooks/core/mask.ts               資格情報らしき文字列を *** に置き換える（maskSecrets / maskJson）
+hooks/core/control.ts            表示する文字列から制御文字（ESC シーケンス・C0・C1）を取り除く（stripControl）
 hooks/core/feature.ts            セクション（feature）の型
 hooks/features/                  セクション本体（session / turn / tasks / branch / files / commits / worktrees / pr /
                                  checks / agents / permissions / issue）
@@ -59,7 +61,7 @@ tests/                           claude plugin test のテスト
 
 ## 購読できるイベント
 
-`CockpitEvents` の値は JSON にできる形で、長い文字列は 4000 字で切り詰め済みです。
+`CockpitEvents` の値は JSON にできる形で、文字列は制御文字（ESC シーケンスなど）を取り除き、長いものは 4000 字で切り詰め済みです。
 `agentId` はサブエージェントの id で、メインのループなら `null` です。
 
 | イベント | いつ | 主な値 |

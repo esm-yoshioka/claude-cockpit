@@ -14,7 +14,8 @@ import type { SessionLive } from './state'
 
 /**
  * feature が購読できるイベント。新しいイベントはここと register.tsx の applyEvent 呼び出しに足す。
- * 値はすべて JSON にできる形で、長い文字列は core/events.ts で切り詰めてある（reducer の結果は $.state に載るため）。
+ * 値はすべて JSON にできる形で、文字列は core/events.ts で制御文字を取り除き、長いものは切り詰めてある
+ * （reducer の結果は $.state に載るため）。
  * agentId はサブエージェントのループ内なら その id、メインのループなら null。
  */
 export type CockpitEvents = {

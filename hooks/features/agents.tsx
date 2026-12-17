@@ -6,17 +6,20 @@
 //   agent.usage  モデル（フォールバックで変わる）とトークン数（$.agent.list() の tokenCount）
 //   agent.end    完了／失敗と回答の冒頭
 //   turn.start   終わったエージェント（チームメイトなど）の次のターンで実行中に戻す
+//
+// タスク・ツール呼び出しの要約・回答は、資格情報らしき文字列をマスクしてから $.state に載せる（#19）。
 import { fitter } from '../core/wrap'
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
 import type { Feature, ViewContext } from '../core/feature'
+import { maskSecrets } from '../core/mask'
 
 export type AgentStatus = 'running' | 'done' | 'failed'
 
 export type AgentToolUse = {
   tool: string
-  /** 引数の要約（Bash のコマンド、ファイルのパスなど）。 */
+  /** 引数の要約（Bash のコマンド、ファイルのパスなど。マスク済み）。 */
   summary: string
   ok: boolean
 }
@@ -27,7 +30,7 @@ export type AgentRecord = {
   type: string
   /** タスクの短い説明。 */
   description: string
-  /** タスク全文（切り詰め済み）。 */
+  /** タスク全文（マスク・切り詰め済み）。 */
   task: string
   model: string
   status: AgentStatus
@@ -41,7 +44,7 @@ export type AgentRecord = {
   steps: number
   /** 直近のツール呼び出し（古い順、最大 RECENT_TOOLS 件）。 */
   recent: AgentToolUse[]
-  /** 回答の冒頭（終了するまで ""）。 */
+  /** 回答の冒頭（マスク済み。終了するまで ""）。 */
   answer: string
 }
 
@@ -140,13 +143,18 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
-/** ツールの引数から、1 行で出す要約を作る。 */
+/**
+ * ツールの引数から、1 行で出す要約を作る。資格情報らしき文字列はマスクしてから縮める
+ * （先に切ると、途中で切れたトークンがマスクの形に合わずに残るため）。
+ */
 export function summarizeToolInput(input: CockpitJson): string {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return ''
   const args = input as Record<string, CockpitJson>
   for (const key of ['command', 'file_path', 'notebook_path', 'path', 'pattern', 'url', 'query', 'description', 'prompt']) {
     const value = args[key]
-    if (typeof value === 'string' && value.length > 0) return clip(value.replace(/\s+/g, ' ').trim(), MAX_SUMMARY)
+    if (typeof value === 'string' && value.length > 0) {
+      return clip(maskSecrets(value).replace(/\s+/g, ' ').trim(), MAX_SUMMARY)
+    }
   }
 
   return ''
@@ -171,7 +179,7 @@ const reduce: Feature['reduce'] = {
       id: e.agentId,
       type: e.subagentType,
       description: e.description,
-      task: clip(e.prompt, MAX_TASK),
+      task: clip(maskSecrets(e.prompt), MAX_TASK),
       model: e.model,
       status: 'running',
       endReason: null,
@@ -205,7 +213,7 @@ const reduce: Feature['reduce'] = {
       status: e.ok ? 'done' : 'failed',
       endReason: e.reason,
       endedAt: now,
-      answer: clip(e.answer.trim(), MAX_ANSWER),
+      answer: clip(maskSecrets(e.answer).trim(), MAX_ANSWER),
     })),
   'turn.start': (prev, e, now) => {
     if (e.agentId === null) {
