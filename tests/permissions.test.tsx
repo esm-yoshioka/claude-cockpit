@@ -116,6 +116,35 @@ test('maskSecrets：普通のコマンド・パス・URL は変えない', () =>
   }
 })
 
+// マスクは tool.check のフック（ツール呼び出しが待つ場所）で動く。始点の多い文字の並びで二乗の時間に
+// ならないことを、各パターンが反応しそうな形を繰り返した 20 万字ほどの入力で確かめる（#21）。
+test('maskSecrets：長い入力でも処理時間が入力の長さに比例する範囲に収まる', () => {
+  const LENGTH = 200_000
+  const units = [
+    'a.',
+    'a-',
+    'a:',
+    '-a',
+    'x://a:',
+    'x://a:b@',
+    ' -u a:',
+    '--token-',
+    'token=',
+    'password: "',
+    'Authorization: ',
+    'Bearer a.',
+    'eyJa.',
+    'ghp_a',
+    '-----BEGIN PRIVATE KEY-----',
+  ]
+  for (const unit of units) {
+    const text = unit.repeat(Math.ceil(LENGTH / unit.length))
+    const startedAt = Date.now()
+    maskSecrets(text)
+    expect(Date.now() - startedAt).toBeLessThan(500)
+  }
+})
+
 test('maskJson / describeInput：キーで値ごと伏せ、要約はマスクしてから作る', () => {
   expect(
     maskJson({ command: `echo ${GH_TOKEN}`, password: 'p', apiKey: 'k', nested: [{ client_secret: 'x', n: 1 }], max_tokens: 10 }),
