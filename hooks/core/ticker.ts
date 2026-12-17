@@ -51,27 +51,35 @@ export const FLOW_LINE = '─'
 export const FLOW_MARK = '·•●'
 /** 1 コマの間隔（ms）。1 コマで 1 桁進む。 */
 export const FLOW_INTERVAL_MS = 80
+/** 彗星を並べる間隔（桁）。この間隔で並んだ彗星がまとめて流れる（幅が変わっても密度は同じ）。 */
+export const FLOW_SPACING = 24
 /** 線は薄く、彗星は濃い色で描く。 */
 export const FLOW_LINE_STYLE: TickerStyle = { dimColor: true }
 export const FLOW_MARK_STYLE: TickerStyle = { color: 'claude', bold: true }
 
 /**
  * 区切り線を見た目ごとに分ける。now が null なら止まった線（1 つ）。
- * 彗星の位置は時刻から決める（ペインを描き直しても位置が飛ばず、2 本の線は同じ位置で揃って流れる）。
- * 左の端から入り、右の端から抜ける（端では一部だけ見える）。
+ * 彗星は FLOW_SPACING 桁ごとに並び、1 コマに 1 桁ずつ右へ進む（端では一部だけ見える）。
+ * 位置は時刻から決める（ペインを描き直しても位置が飛ばず、2 本の線は同じ位置で揃って流れる）。
  */
 export function flowSegments(columns: number, now: number | null): TickerSegment[] {
   const width = Math.max(1, Math.floor(columns))
   if (now === null || !Number.isFinite(now)) return [{ text: FLOW_LINE.repeat(width), style: FLOW_LINE_STYLE }]
   const length = FLOW_MARK.length
-  // 彗星の左端の位置（-length から width - 1 まで）。
-  const left = (Math.floor(now / FLOW_INTERVAL_MS) % (width + length)) - length
-  const from = Math.max(0, left)
-  const to = Math.min(width, left + length)
+  const tick = Math.floor(now / FLOW_INTERVAL_MS) % FLOW_SPACING
   const segments: TickerSegment[] = []
-  if (from > 0) segments.push({ text: FLOW_LINE.repeat(from), style: FLOW_LINE_STYLE })
-  if (to > from) segments.push({ text: FLOW_MARK.slice(from - left, to - left), style: FLOW_MARK_STYLE })
-  if (width > Math.max(to, from)) segments.push({ text: FLOW_LINE.repeat(width - Math.max(to, from)), style: FLOW_LINE_STYLE })
+  for (let i = 0; i < width; i++) {
+    // 頭（●）からの距離。0 が頭、1・2 が尾（•・·）。
+    const back = (((tick - i) % FLOW_SPACING) + FLOW_SPACING) % FLOW_SPACING
+    const isMark = back < length
+    const char = isMark ? FLOW_MARK[length - 1 - back]! : FLOW_LINE
+    const last = segments.at(-1)
+    if (last && (last.style === FLOW_MARK_STYLE) === isMark) {
+      last.text += char
+    } else {
+      segments.push({ text: char, style: isMark ? FLOW_MARK_STYLE : FLOW_LINE_STYLE })
+    }
+  }
 
   return segments
 }

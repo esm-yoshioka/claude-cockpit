@@ -2,7 +2,17 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { FLOW_LINE, FLOW_LINE_STYLE, FLOW_MARK, FLOW_MARK_STYLE, flowLine, flowSegments, stillFrame, tickerText } from '../hooks/core/ticker'
+import {
+  FLOW_LINE,
+  FLOW_LINE_STYLE,
+  FLOW_MARK,
+  FLOW_MARK_STYLE,
+  FLOW_SPACING,
+  flowLine,
+  flowSegments,
+  stillFrame,
+  tickerText,
+} from '../hooks/core/ticker'
 
 const HEAD = '●'
 import { isMotionOn, isWorking } from '../hooks/view/divider'
@@ -37,26 +47,31 @@ async function dividers($: TestEngine, columns = 100, surface: 'terminal' | 'des
   return { ui, clients, still }
 }
 
-test('線の 1 行：止まった線は細い線だけ、流れる線は彗星が 1 コマに 1 桁ずつ進む（長さは幅のまま）', () => {
+test('線の 1 行：止まった線は細い線だけ、流れる線は彗星が並んで 1 コマに 1 桁ずつ進む（長さは幅のまま）', () => {
   expect(flowLine(10, null)).toBe(FLOW_LINE.repeat(10))
-  const a = flowLine(40, 80 * 10)
-  const b = flowLine(40, 80 * 11)
-  expect(a).toBe(`${FLOW_LINE.repeat(7)}${FLOW_MARK}${FLOW_LINE.repeat(30)}`)
-  expect(b.indexOf(HEAD)).toBe(a.indexOf(HEAD) + 1)
-  // 左の端からは頭だけが入り、右の端では尾だけが残る
-  expect(flowLine(10, 80 * 1)).toBe(`${HEAD}${FLOW_LINE.repeat(9)}`)
-  expect(flowLine(10, 80 * 12)).toBe(`${FLOW_LINE.repeat(9)}·`)
+  // 1 コマ目：左端に頭だけ、24 桁ごとに彗星が並ぶ
+  const gap = FLOW_LINE.repeat(FLOW_SPACING - FLOW_MARK.length)
+  expect(flowLine(30, 80 * 0)).toBe(`●${gap}·•●${FLOW_LINE.repeat(5)}`)
+  expect(flowLine(30, 80 * 2)).toBe(`·•●${gap}·•●${FLOW_LINE.repeat(3)}`)
+  const a = flowLine(100, 80 * 10)
+  const b = flowLine(100, 80 * 11)
+  expect(a).toHaveLength(100)
+  // 頭は 10・34・58・82 桁目の 4 つ
+  expect([...a].filter(char => char === '●')).toHaveLength(4)
+  expect(b.indexOf('●')).toBe(a.indexOf('●') + 1)
+  // 1 周（FLOW_SPACING コマ）で元の位置に戻る
+  expect(flowLine(100, 80 * (10 + FLOW_SPACING))).toBe(a)
   // 幅が狭くても、ずっと先の時刻でも幅を超えない
-  for (let t = 0; t < 20; t++) expect(flowLine(3, 80 * (1_000_000 + t))).toHaveLength(3)
+  for (let t = 0; t < 30; t++) expect(flowLine(3, 80 * (1_000_000 + t))).toHaveLength(3)
   expect(flowLine(0, null)).toHaveLength(1)
 })
 
 test('線は薄く、彗星は濃い色で描き分ける', () => {
   expect(flowSegments(20, null)).toEqual([{ text: FLOW_LINE.repeat(20), style: FLOW_LINE_STYLE }])
   expect(flowSegments(20, 80 * 10)).toEqual([
-    { text: FLOW_LINE.repeat(7), style: FLOW_LINE_STYLE },
+    { text: FLOW_LINE.repeat(8), style: FLOW_LINE_STYLE },
     { text: FLOW_MARK, style: FLOW_MARK_STYLE },
-    { text: FLOW_LINE.repeat(10), style: FLOW_LINE_STYLE },
+    { text: FLOW_LINE.repeat(9), style: FLOW_LINE_STYLE },
   ])
 })
 
