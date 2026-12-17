@@ -8,12 +8,15 @@
 //   turn.start   終わったエージェント（チームメイトなど）の次のターンで実行中に戻す
 //
 // タスク・ツール呼び出しの要約・回答は、資格情報らしき文字列をマスクしてから $.state に載せる（#19）。
+import { formatElapsed } from '../core/format'
 import { fitter } from '../core/wrap'
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
 import type { Feature, ViewContext } from '../core/feature'
 import { maskSecrets } from '../core/mask'
+import type { ElapsedTicker } from '../core/ticker'
+import { tickerLine } from '../view/ticker'
 
 export type AgentStatus = 'running' | 'done' | 'failed'
 
@@ -231,15 +234,8 @@ const reduce: Feature['reduce'] = {
 
 // ---- 表示用の書式 ----
 
-/** "45秒" / "1分23秒" / "1時間2分"。 */
-export function formatElapsed(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 60) return `${seconds}秒`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}分${seconds % 60}秒`
-
-  return `${Math.floor(minutes / 60)}時間${minutes % 60}分`
-}
+/** 経過時間の書式（core/format.ts に移した。時計の部品と共有するため）。 */
+export { formatElapsed }
 
 /** "950" / "12.3k" / "1.2M"。 */
 export function formatTokens(tokens: number): string {
@@ -261,14 +257,19 @@ export function shortModel(model: string): string {
   return short.length > 0 ? short : id
 }
 
-function elapsed(agent: AgentRecord, now: number): number {
-  return (agent.endedAt ?? now) - agent.startedAt
+/**
+ * 経過時間の 1 行（#22）：`before + 経過時間 + after`。実行中は時計の部分だけ 1 秒ごとに描き直し、
+ * 終了したもの（endedAt あり）は止まった時計にする（view/ticker.tsx）。
+ */
+function elapsedSpec(agent: AgentRecord, before: string, after: string): ElapsedTicker {
+  return { kind: 'elapsed', startedAt: agent.startedAt, endedAt: agent.endedAt, before, after }
 }
 
-function statsLine(agent: AgentRecord, now: number): string {
+/** 統計の行の、経過時間より後ろ（" · 12k トークン · 2 ステップ"）。 */
+function statsTail(agent: AgentRecord): string {
   const tokens = agent.tokens === null ? 'トークン —' : `${formatTokens(agent.tokens)} トークン`
 
-  return `${formatElapsed(elapsed(agent, now))} · ${tokens} · ${agent.steps} ステップ`
+  return ` · ${tokens} · ${agent.steps} ステップ`
 }
 
 function statusText(agent: AgentRecord): string {
@@ -314,19 +315,30 @@ export function laneLabels(labels: readonly string[]): string[] {
   return common === 0 ? [...labels] : words.map(list => list.slice(common).join(' '))
 }
 
-function card(ui: Ui, agent: AgentRecord, width: number, isSelected: boolean, now: number, select: Select): RenderElement {
+function card(
+  ui: Ui,
+  agent: AgentRecord,
+  width: number,
+  isSelected: boolean,
+  view: ViewContext,
+  select: Select,
+): RenderElement {
   const { Box, Text, Button } = ui
 
+  // Button の中には時計の部品（Client）を置けないので、枠は Button の外に描き、押せるのは状態・説明と種類・モデルの
+  // 2 行にする。経過時間・トークン・ステップの行は部品で、1 秒ごとにその行だけ描き直す（#22）。
   return (
-    <Box key={agent.id} width={width} flexShrink={0}>
+    <Box
+      key={agent.id}
+      width={width}
+      flexShrink={0}
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={isSelected ? 'claude' : STATUS_COLOR[agent.status]}
+      paddingX={1}
+    >
       <Button key={cardKey(agent.id)} plain onPress={() => select(agent.id)}>
-        <Box
-          flexDirection="column"
-          flexGrow={1}
-          borderStyle="round"
-          borderColor={isSelected ? 'claude' : STATUS_COLOR[agent.status]}
-          paddingX={1}
-        >
+        <Box flexDirection="column" flexGrow={1}>
           <Box flexDirection="row" gap={1}>
             <Box flexShrink={0}>
               <Text color={STATUS_COLOR[agent.status]}>{`${STATUS_ICON[agent.status]} ${STATUS_LABEL[agent.status]}`}</Text>
@@ -337,12 +349,12 @@ function card(ui: Ui, agent: AgentRecord, width: number, isSelected: boolean, no
               </Text>
             </Box>
           </Box>
-          <Text wrap="truncate">{statsLine(agent, now)}</Text>
           <Text dimColor wrap="truncate">
             {`${agent.type} · ${shortModel(agent.model)}`}
           </Text>
         </Box>
       </Button>
+      {tickerLine(ui, view, `card:${agent.id}`, elapsedSpec(agent, '', statsTail(agent)))}
     </Box>
   )
 }
@@ -358,7 +370,7 @@ function cards(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
     <Box flexDirection="column">
       {rows.map((row, i) => (
         <Box key={`row-${i}`} flexDirection="row" gap={CARD_GAP}>
-          {row.map(agent => card(ui, agent, width, agent.id === selected, view.now, select))}
+          {row.map(agent => card(ui, agent, width, agent.id === selected, view, select))}
         </Box>
       ))}
     </Box>
@@ -392,25 +404,30 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
     <Box flexDirection="column">
       <Text dimColor wrap="truncate">{`${agents.length} 件 · 時間軸 ${formatElapsed(to - from)}（左端が最初の起動、右端が現在）`}</Text>
       {shown.map((agent, i) => (
-        <Button key={cardKey(agent.id)} plain onPress={() => select(agent.id)}>
-          <Box flexDirection="row" gap={1}>
-            <Box width={labelWidth} flexShrink={0}>
-              <Text bold={agent.id === selected} color={agent.id === selected ? 'claude' : undefined} wrap="truncate">
-                {labels[i]}
-              </Text>
-            </Box>
-            <Box flexGrow={1} flexShrink={1} minWidth={0}>
-              <Text mono color={STATUS_COLOR[agent.status]} wrap="clip">
-                {laneBar(agent.startedAt, agent.endedAt ?? view.now, from, to, barWidth)}
-              </Text>
-            </Box>
-            <Box width={LANE_STATUS_WIDTH} flexShrink={0}>
-              <Text color={STATUS_COLOR[agent.status]} wrap="truncate">
-                {`${STATUS_ICON[agent.status]} ${formatElapsed(elapsed(agent, view.now))}`}
-              </Text>
-            </Box>
+        // 経過時間は時計の部品（Client）で、Button の中には置けないので、押せるのはラベルと棒まで（#22）。
+        <Box key={`lane-${agent.id}`} flexDirection="row" gap={1}>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Button key={cardKey(agent.id)} plain onPress={() => select(agent.id)}>
+              <Box flexDirection="row" gap={1}>
+                <Box width={labelWidth} flexShrink={0}>
+                  <Text bold={agent.id === selected} color={agent.id === selected ? 'claude' : undefined} wrap="truncate">
+                    {labels[i]}
+                  </Text>
+                </Box>
+                <Box flexGrow={1} flexShrink={1} minWidth={0}>
+                  <Text mono color={STATUS_COLOR[agent.status]} wrap="clip">
+                    {laneBar(agent.startedAt, agent.endedAt ?? view.now, from, to, barWidth)}
+                  </Text>
+                </Box>
+              </Box>
+            </Button>
           </Box>
-        </Button>
+          <Box width={LANE_STATUS_WIDTH} flexShrink={0}>
+            {tickerLine(ui, view, `lane:${agent.id}`, elapsedSpec(agent, `${STATUS_ICON[agent.status]} `, ''), {
+              color: STATUS_COLOR[agent.status],
+            })}
+          </Box>
+        </Box>
       ))}
       {hidden > 0 && <Text dimColor>{`ほか ${hidden} 件（古いもの）`}</Text>}
     </Box>
@@ -418,7 +435,7 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
 }
 
 type DetailOptions = {
-  now: number
+  view: ViewContext
   close: () => void
   fit: (text: string) => string
   isTaskOpen: boolean
@@ -427,7 +444,7 @@ type DetailOptions = {
 
 function detail(ui: Ui, agent: AgentRecord, options: DetailOptions): RenderElement {
   const { Box, Text, Button } = ui
-  const { now, close, fit } = options
+  const { view, close, fit } = options
   // 長いタスク（サブエージェントへの指示文）は先頭だけ出し、ボタンで全文を開く。
   const taskLines = fit(agent.task || agent.description || '（なし）').split('\n')
   const isLong = taskLines.length > TASK_PREVIEW_LINES
@@ -443,9 +460,9 @@ function detail(ui: Ui, agent: AgentRecord, options: DetailOptions): RenderEleme
           閉じる
         </Button>
       </Box>
-      <Text color={STATUS_COLOR[agent.status]} wrap="truncate">
-        {`${statusText(agent)} · ${statsLine(agent, now)}`}
-      </Text>
+      {tickerLine(ui, view, `detail:${agent.id}`, elapsedSpec(agent, `${statusText(agent)} · `, statsTail(agent)), {
+        color: STATUS_COLOR[agent.status],
+      })}
       <Text dimColor>タスク</Text>
       <Text wrap="wrap">{task.join('\n')}</Text>
       {isLong && (
@@ -552,7 +569,7 @@ export const agentsFeature: Feature = {
         )}
         {current &&
           detail(ui, current, {
-            now: view.now,
+            view,
             close,
             // 詳細は枠線と余白の内側に描くので、そのぶん狭い幅で折り返す。
             fit: fitter(view.surface, Math.max(1, view.columns - DETAIL_INSET)),

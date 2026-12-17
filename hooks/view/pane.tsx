@@ -18,6 +18,11 @@ export const LOADING_TEXT = '読み込み中…'
 /** 狭い表示のタブのボタンの key。 */
 export const tabKey = (id: string) => `tab:${id}`
 
+export type PaneOptions = {
+  /** 時間で変わる部分を部品（Client）で描き直すか（#22）。既定は true。false なら描画したときの値で止める。 */
+  canTick?: boolean
+}
+
 /** ペイン全体を描けなかったときの 1 行の表示（後ろに理由が続く）。 */
 export const PANE_ERROR_TEXT = '描画できませんでした'
 
@@ -25,9 +30,13 @@ export const PANE_ERROR_TEXT = '描画できませんでした'
  * ペインを描く。配置・枠・状態の読み込みなどで例外が出たら、空のペインやエンジン側のエラーにせず、
  * 理由つきの 1 行を返す。セクション単位の失敗は renderBody がそのセクションの中で受ける。
  */
-export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+export async function renderPane(
+  $: EngineInterface,
+  e: RenderInput<'Pane'>,
+  options: PaneOptions = {},
+): Promise<RenderElement> {
   try {
-    return await drawPane($, e)
+    return await drawPane($, e, options)
   } catch (err) {
     // ここで resolve に失敗したら描けるものが無いので、エンジンに任せる。
     const { Box, Text } = $.ui.resolve(e)
@@ -50,7 +59,7 @@ export function paneErrorReason(err: unknown): string {
   return line ?? '理由不明'
 }
 
-async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: PaneOptions): Promise<RenderElement> {
   const ui = $.ui.resolve(e)
   const { Box, Text, Button } = ui
   const { snapshot: snap, isRefreshing: busy, featureState, viewState } = await readPaneState($)
@@ -64,7 +73,14 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<Ren
   }
 
   const [now, live] = await Promise.all([$.clock.now(), readSessionLive($)])
-  const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
+  const view: ViewContext = {
+    surface: e.surface,
+    columns: e.props.bodyColumns,
+    snapshot: snap,
+    now,
+    live,
+    canTick: options.canTick !== false,
+  }
 
   // 各セクションは「見出し + 本文」。見出しはここで描き、feature は本文だけを返す。
   // 設定（sections）で選んだセクションだけ。並びは段・タブの組み立て（rowsFor / tabsFor）で設定の順にする。

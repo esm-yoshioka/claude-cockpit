@@ -5,7 +5,7 @@ import type { AgentSpawnInput, On } from 'claude-code'
 import { runReducers } from '../hooks/core/feature'
 import { toToolCall, toTurnStart } from '../hooks/core/events'
 import { MAX_FILES, TURN_TITLE, turnFeature } from '../hooks/features/turn'
-import { cockpit, engine, GITHUB, PANE, SURFACES } from './helpers'
+import { cockpit, engine, GITHUB, PANE, shownIn, SURFACES } from './helpers'
 import type { TestEngine } from './helpers'
 
 const MODEL = 'claude-haiku-4-5-20251001'
@@ -70,10 +70,10 @@ async function start($: TestEngine) {
 
 async function shownTexts($: TestEngine, surface: (typeof SURFACES)[number], columns = 60) {
   const ui = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: columns } })
-  const found = await ui.findAll({ type: 'Text' })
+  const found = await shownIn(ui)
   await ui.unmount()
 
-  return found.map(node => node.text)
+  return found
 }
 
 test('ターンが始まるまではセクションを出さない（サブエージェントのターンだけでも出さない）', async ($, on) => {
