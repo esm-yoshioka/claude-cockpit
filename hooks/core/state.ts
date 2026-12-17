@@ -5,6 +5,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { CockpitFeatureState, CockpitJson, CockpitSnapshot } from '../../types'
 import { FEATURES } from '../features'
+import { stripControlJson } from './control'
 import { hasReducer, runReducers } from './feature'
 import type { CockpitEvents } from './feature'
 
@@ -63,8 +64,14 @@ export async function setRefreshing($: EngineInterface, value: boolean): Promise
   await update($, isRefreshing, () => value)
 }
 
+/**
+ * 取得結果を保存する。git / gh の出力（issue の本文・PR やコミットのタイトル・エラー文など）の制御文字は
+ * ここで取り除く（#20）。gh の JSON では ESC が \u001b と書かれていて、読み込んだあとでないと見つからないため、
+ * 実行結果（run）ではなく保存の入口で通す。
+ */
 export async function saveSnapshot($: EngineInterface, value: CockpitSnapshot): Promise<void> {
-  await update($, snapshot, () => value)
+  const clean = stripControlJson(value as unknown as CockpitJson) as unknown as CockpitSnapshot
+  await update($, snapshot, () => clean)
 }
 
 /**
