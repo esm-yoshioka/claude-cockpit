@@ -6,6 +6,7 @@ import {
   FLOW_LINE,
   FLOW_LINE_STYLE,
   FLOW_MARK,
+  FLOW_INTERVAL_MS,
   FLOW_MARK_STYLE,
   FLOW_SPACING,
   flowLine,
@@ -51,24 +52,24 @@ test('線の 1 行：止まった線は細い線だけ、流れる線は彗星�
   expect(flowLine(10, null)).toBe(FLOW_LINE.repeat(10))
   // 1 コマ目：左端に頭だけ、24 桁ごとに彗星が並ぶ
   const gap = FLOW_LINE.repeat(FLOW_SPACING - FLOW_MARK.length)
-  expect(flowLine(30, 80 * 0)).toBe(`●${gap}·•●${FLOW_LINE.repeat(5)}`)
-  expect(flowLine(30, 80 * 2)).toBe(`·•●${gap}·•●${FLOW_LINE.repeat(3)}`)
-  const a = flowLine(100, 80 * 10)
-  const b = flowLine(100, 80 * 11)
+  expect(flowLine(30, FLOW_INTERVAL_MS * 0)).toBe(`●${gap}·•●${FLOW_LINE.repeat(5)}`)
+  expect(flowLine(30, FLOW_INTERVAL_MS * 2)).toBe(`·•●${gap}·•●${FLOW_LINE.repeat(3)}`)
+  const a = flowLine(100, FLOW_INTERVAL_MS * 10)
+  const b = flowLine(100, FLOW_INTERVAL_MS * 11)
   expect(a).toHaveLength(100)
   // 頭は 10・34・58・82 桁目の 4 つ
   expect([...a].filter(char => char === '●')).toHaveLength(4)
   expect(b.indexOf('●')).toBe(a.indexOf('●') + 1)
   // 1 周（FLOW_SPACING コマ）で元の位置に戻る
-  expect(flowLine(100, 80 * (10 + FLOW_SPACING))).toBe(a)
+  expect(flowLine(100, FLOW_INTERVAL_MS * (10 + FLOW_SPACING))).toBe(a)
   // 幅が狭くても、ずっと先の時刻でも幅を超えない
-  for (let t = 0; t < 30; t++) expect(flowLine(3, 80 * (1_000_000 + t))).toHaveLength(3)
+  for (let t = 0; t < 30; t++) expect(flowLine(3, FLOW_INTERVAL_MS * (1_000_000 + t))).toHaveLength(3)
   expect(flowLine(0, null)).toHaveLength(1)
 })
 
 test('線は薄く、彗星は濃い色で描き分ける', () => {
   expect(flowSegments(20, null)).toEqual([{ text: FLOW_LINE.repeat(20), style: FLOW_LINE_STYLE }])
-  expect(flowSegments(20, 80 * 10)).toEqual([
+  expect(flowSegments(20, FLOW_INTERVAL_MS * 10)).toEqual([
     { text: FLOW_LINE.repeat(8), style: FLOW_LINE_STYLE },
     { text: FLOW_MARK, style: FLOW_MARK_STYLE },
     { text: FLOW_LINE.repeat(9), style: FLOW_LINE_STYLE },
@@ -126,11 +127,11 @@ test('作業中は部品で線を流し、ペインを描き直さずに線だ�
     expect(still).toEqual([])
     const key = clients[0]!
     const line = async () => (await ui.findAll({ type: 'Text', in: key })).map(node => node.text).join('')
-    await ui.advance(80)
+    await ui.advance(FLOW_INTERVAL_MS)
     const first = await line()
     expect(first).toHaveLength(100)
     expect(first).toContain(HEAD)
-    await ui.advance(80)
+    await ui.advance(FLOW_INTERVAL_MS)
     const second = await line()
     expect(second).toContain(HEAD)
     expect(second.indexOf(HEAD)).toBe(first.indexOf(HEAD) + 1)

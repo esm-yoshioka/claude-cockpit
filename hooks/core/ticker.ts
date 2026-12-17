@@ -50,7 +50,7 @@ export type TickerSegment = { text: string; style?: TickerStyle }
 export const FLOW_LINE = '─'
 export const FLOW_MARK = '·•●'
 /** 1 コマの間隔（ms）。1 コマで 1 桁進む。 */
-export const FLOW_INTERVAL_MS = 80
+export const FLOW_INTERVAL_MS = 60
 /** 彗星を並べる間隔（桁）。この間隔で並んだ彗星がまとめて流れる（幅が変わっても密度は同じ）。 */
 export const FLOW_SPACING = 24
 /** 線は薄く、彗星は濃い色で描く。 */
