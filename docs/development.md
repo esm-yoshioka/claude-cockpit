@@ -25,7 +25,7 @@ claude plugin test .
 .claude-plugin/plugin.json       マニフェスト（name: cockpit）
 .claude-plugin/marketplace.json  marketplace（name: claude-cockpit。このリポジトリ自体を cockpit の入手元にする）
 types/index.d.ts                 $.state の契約
-hooks/register.tsx               イベントの登録（session.start / command.run / prompt.submit / turn.start / tool.check /
+hooks/register.tsx               イベントの登録（session.start / session.load / command.run / prompt.submit / turn.start / tool.check /
                                  tool.call / agent.spawn / vcs.isolate / turn.complete / classic.Stop / ui.open /
                                  ui.close / ui.render（Pane・フッター右側のモードラベル SessionMode））
 hooks/core/run.ts                git / gh を $.process.run で実行（失敗は短いエラー文に）

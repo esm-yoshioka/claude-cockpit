@@ -25,7 +25,14 @@ import {
 import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } from './core/issue'
 import { isPaneOpen, PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
-import { applyEvent, readPaneShown, saveSessionEffort, setPaneShown } from './core/state'
+import {
+  applyEvent,
+  readCarriedState,
+  readPaneShown,
+  restoreCarriedState,
+  saveSessionEffort,
+  setPaneShown,
+} from './core/state'
 import { isOpenOnStart, openOnStart, refreshWhenPlaced, resetStartup } from './core/startup'
 import { configureSections } from './features'
 import { configureChecks } from './features/checks'
@@ -201,6 +208,26 @@ export const register: Register = (on, options) => {
 
     return next(e)
   }).catch(($, e, next) => next(e))
+
+  // 会話の入れ替え（/clear・再開・分岐・巻き戻し、#29）：$.state はセッションごとなので、/clear で新しいセッションに
+  // なると取得結果なども初期値に戻り、次の取得（ターンの終了か 2 分ごと）まで表示が空になる。
+  // 入れ替えの前に持ち越す値を読み、入れ替えのあとで書き戻して、ペインが開いていれば取り直す（タイマーで後から）。
+  on('session.load', async ($, e, next) => {
+    const carried = await readCarriedState($).catch(() => null)
+    const result = await next(e)
+    if (result.skip === undefined) {
+      $.clock.after(0, async () => {
+        try {
+          if (carried) await restoreCarriedState($, carried)
+          await refreshIfOpen($)
+        } catch {
+          // 取り直せなくても、次のターンの終了か 2 分ごとの取得で戻る。
+        }
+      })
+    }
+
+    return result
+  })
 
   // ペインの開閉を $.state に記録する（フッターの描き直しのきっかけ）。記録の失敗で開閉は止めない。
   on('ui.open', { id: PANE_ID }, async ($, e, next) => {
