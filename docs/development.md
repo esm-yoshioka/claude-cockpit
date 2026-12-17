@@ -61,7 +61,7 @@ tests/                           claude plugin test のテスト
 
 ## 購読できるイベント
 
-`CockpitEvents` の値は JSON にできる形で、長い文字列は 4000 字で切り詰め済みです。
+`CockpitEvents` の値は JSON にできる形で、文字列は制御文字（ESC シーケンスなど）を取り除き、長いものは 4000 字で切り詰め済みです。
 `agentId` はサブエージェントの id で、メインのループなら `null` です。
 
 | イベント | いつ | 主な値 |

@@ -1,7 +1,10 @@
 // 制御文字の除去（core/control.ts、#20）のテスト。
 import { expect, test } from 'claude-code/testing'
 
+import type { AgentSpawnInput, ToolCallInput } from 'claude-code'
+
 import { stripControl, stripControlJson } from '../hooks/core/control'
+import { toAgentEnd, toAgentStart, toToolCall, toToolCheck, toTurnStart } from '../hooks/core/events'
 
 const ESC = '\x1b'
 
@@ -66,4 +69,61 @@ test('stripControl：長い入力でも処理時間が入力の長さに比例�
     stripControl(text)
     expect(Date.now() - startedAt).toBeLessThan(500)
   }
+})
+
+// ---- 入口：イベントの変換（core/events.ts） ----
+
+const RED = `${ESC}[31m`
+const RESET = `${ESC}[0m`
+
+test('イベントの変換：ツールの引数・結果・判定理由・ルールから制御文字を取り除く', () => {
+  const call = toToolCall(
+    { tool: 'Bash', command: `echo ${RED}赤${RESET}`, tool_use_id: 'toolu_1' } as ToolCallInput,
+    { result: { stdout: `${RED}3 failed${RESET}\r\n`, stderr: '' }, text: `${ESC}]0;title\x07${RED}3 failed${RESET}` },
+  )
+  expect(call.input).toEqual({ command: 'echo 赤' })
+  expect(call.text).toBe('3 failed')
+  expect(call.result).toEqual({ stdout: '3 failed\n', stderr: '' })
+
+  // 切り詰めたときの末尾も、取り除いてから
+  const long = toToolCall({ tool: 'Bash', command: 'npm test' } as ToolCallInput, {
+    result: null,
+    text: `${'x'.repeat(5000)}${RED}Tests: 2 failed${RESET}`,
+  })
+  expect(long.tail?.endsWith('Tests: 2 failed')).toBe(true)
+
+  const check = toToolCheck(
+    { tool: 'Bash', input: { command: `rm ${ESC}[2Kx` }, tool_use_id: 'toolu_2' },
+    { decision: 'deny', reason: `${RED}危険${RESET}`, rule: `Bash(rm${ESC}[1m:*)` },
+  )
+  expect(check.input).toEqual({ command: 'rm x' })
+  expect(check.reason).toBe('危険')
+  expect(check.rule).toBe('Bash(rm:*)')
+})
+
+test('イベントの変換：サブエージェントのタスク・回答・ターンのプロンプトから制御文字を取り除く', () => {
+  const input = {
+    tool_use_id: 'toolu_1',
+    prompt: `${ESC}[2J${ESC}[H調べて\r\n報告して`,
+    description: `${RED}調査${RESET}`,
+    subagentType: 'Explore',
+    provider: { plugin: 'engine', tier: 'core' },
+    parentModel: 'claude-opus-5-5',
+    background: true,
+    fork: false,
+  } as AgentSpawnInput
+  const started = toAgentStart(input, { model: 'claude-haiku-4-5', agentId: 'a1' })!
+  expect(started.prompt).toBe('調べて\n報告して')
+  expect(started.description).toBe('調査')
+
+  const ended = toAgentEnd({
+    agentId: 'a1',
+    answer: `結果${ESC}[1A${ESC}[2K: ok\x07`,
+    durationMs: 1000,
+    isAborted: false,
+    reason: 'answer',
+    turnId: 't1',
+  })!
+  expect(ended.answer).toBe('結果: ok')
+  expect(toTurnStart({ text: `${ESC}]8;;https://x${ESC}\\やって${ESC}]8;;${ESC}\\`, turnId: 't1' }).text).toBe('やって')
 })

@@ -419,6 +419,24 @@ test('カードを選ぶと詳細（タスク全文・直近 3 件のツール�
   }
 })
 
+test('タスク・ツール呼び出し・回答の ESC シーケンスなどの制御文字は、取り除いて表示する（#20）', async ($, on) => {
+  setup(on)
+  await start($)
+  await $.agent.spawn(spawnInput({ prompt: '\x1b[2J\x1b[H調べて報告して\x1b]0;乗っ取ったタイトル\x07' }))
+  await $.tool.call({ tool: 'Bash', command: 'echo \x1b[31m赤\x1b[0m', agentId: 'a1' })
+  await $.turn.complete(end('a1', 'answer', '\x1b[1m結果\x1b[0m:\r\nok\x07'))
+
+  for (const surface of SURFACES) {
+    await press($, surface, 'agent:a1')
+    const shown = await shownTexts($, surface)
+    expect(shown.join('\n')).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/)
+    expect(shown).toContain('調べて報告して')
+    expect(shown).toContain('✓ Bash  echo 赤')
+    expect(shown).toContain('結果:\nok')
+    await press($, surface, CLOSE_KEY)
+  }
+})
+
 test('レーン表示でも行を選ぶと詳細を開く', async ($, on) => {
   setup(on)
   await start($)
