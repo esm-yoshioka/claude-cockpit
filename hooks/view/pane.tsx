@@ -9,7 +9,20 @@ import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { configuredOrder, enabledFeatures } from '../features'
 import { openedAgentId } from '../features/agents'
-import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidths, pickTab, rowsFor, savedTab, tabsFor } from './layout'
+import { dividerLine, isWorking } from './divider'
+import {
+  canPair,
+  COLUMN_GAP,
+  isWide,
+  LAYOUT_STATE_KEY,
+  pairWidths,
+  pickTab,
+  rowGroup,
+  rowsFor,
+  savedTab,
+  tabsFor,
+} from './layout'
+import type { LayoutGroup, LayoutRow } from './layout'
 import { isInlineSummary, renderSummary, summaryLines } from './summary'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
@@ -60,6 +73,9 @@ export function paneErrorReason(err: unknown): string {
 
   return line ?? '理由不明'
 }
+
+/** 描いた段と、そのまとまり（区切り線を引く位置を決める）。 */
+type DrawnRow = { group: LayoutGroup | null; element: RenderElement }
 
 async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: PaneOptions): Promise<RenderElement> {
   const ui = $.ui.resolve(e)
@@ -161,21 +177,21 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
     // 行を上から積む。左右の行は、2 列にできる幅で両側に中身があるときだけ並べ、
     // 片側が空ならもう片側を全幅に、幅が足りなければ縦に積む。中身の無いセクション・行は詰める。
     const stack = (ids: readonly string[], columns: number) => ids.filter(hasBody).map(id => section(id, columns))
-    const rows = rowsFor(applicable.map(feature => feature.id), configuredOrder()).flatMap((row, r): RenderElement[] => {
+    const drawRow = (row: LayoutRow, r: number): RenderElement | null => {
       if (row.kind === 'full') {
         const ids = row.ids.filter(hasBody)
 
-        return ids.length === 0 ? [] : [<Box key={`row-${r}`} flexDirection="column" gap={1}>{stack(ids, width)}</Box>]
+        return ids.length === 0 ? null : <Box key={`row-${r}`} flexDirection="column" gap={1}>{stack(ids, width)}</Box>
       }
       const left = row.left.filter(hasBody)
       const right = row.right.filter(hasBody)
-      if (left.length === 0 && right.length === 0) return []
+      if (left.length === 0 && right.length === 0) return null
       if (left.length === 0 || right.length === 0 || !canPair(width)) {
-        return [<Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>]
+        return <Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>
       }
       const [leftWidth, rightWidth] = pairWidths(width)
 
-      return [
+      return (
         <Box key={`row-${r}`} flexDirection="row" gap={COLUMN_GAP}>
           <Box key="left" flexDirection="column" gap={1} width={leftWidth} flexShrink={1}>
             {stack(left, leftWidth)}
@@ -183,8 +199,24 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
           <Box key="right" flexDirection="column" gap={1} width={rightWidth} flexShrink={1}>
             {stack(right, rightWidth)}
           </Box>
-        </Box>,
-      ]
+        </Box>
+      )
+    }
+    const drawn = rowsFor(applicable.map(feature => feature.id), configuredOrder()).flatMap((row, r): DrawnRow[] => {
+      const element = drawRow(row, r)
+
+      return element === null ? [] : [{ group: rowGroup(row), element }]
+    })
+    // まとまり（今の状況・作業の中身・コード）が変わる段の間に区切り線を引く（#27）。作業中だけ線が流れる。
+    const working = isWorking(featureState)
+    const rows: RenderElement[] = []
+    let current: LayoutGroup | null = null
+    drawn.forEach(({ group, element }, i) => {
+      if (group !== null) {
+        if (current !== null && group !== current) rows.push(dividerLine(ui, view, String(i), working))
+        current = group
+      }
+      rows.push(element)
     })
     sections = (
       <Box flexDirection="column" gap={1}>

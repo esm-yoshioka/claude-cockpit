@@ -73,7 +73,9 @@ const Ticker: ClientModule<JsonValue, TickerState> = (raw, surface) => {
     if (isNew) surface.setState(state)
 
     const now = running ? tickerNow(props.at, state.ticks, intervalMs, wallClock() - state.since) : props.at
-    const text = tickerText(spec, { now, columns: surface.columns, isMotionReduced: surface.isMotionReduced, ticks: state.ticks })
+    // 領域の幅は最初の配置まで 0。それまではペインを描画したときの幅を使う。
+    const columns = surface.columns > 0 ? surface.columns : props.columns
+    const text = tickerText(spec, { now, columns, isMotionReduced: surface.isMotionReduced, ticks: state.ticks })
 
     return (
       <Text {...props.style} wrap="truncate">

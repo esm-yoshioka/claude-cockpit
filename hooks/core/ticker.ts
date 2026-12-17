@@ -24,8 +24,40 @@ export type ElapsedTicker = {
   after: string
 }
 
+/**
+ * 区切り線（#27）：まとまりの間の 1 本の線。作業中（running）は濃い線の一続きが左から右へ流れる。
+ * running でなければ、動きを減らす設定の面でも、止まった細い線。
+ */
+export type FlowTicker = {
+  kind: 'flow'
+  running: boolean
+}
+
 /** 部品の種類（kind で見分ける）。種類を足すときはここに足す。値は JSON にできる形だけにする（Client の props で渡す）。 */
-export type TickerSpec = ElapsedTicker
+export type TickerSpec = ElapsedTicker | FlowTicker
+
+/** 区切り線の細い線と、流れる部分の濃い線（どちらも 1 桁の罫線）。 */
+export const FLOW_LINE = '─'
+export const FLOW_HEAD = '━'
+/** 流れる部分の長さ（桁）と、1 コマで進む桁数・1 コマの間隔（ms）。 */
+export const FLOW_LENGTH = 8
+export const FLOW_STEP = 2
+export const FLOW_INTERVAL_MS = 120
+
+/**
+ * 区切り線の 1 行。now が null なら止まった線。
+ * 流れる位置は時刻から決める（ペインを描き直しても位置が飛ばず、2 本の線は同じ位置で揃って流れる）。
+ */
+export function flowLine(columns: number, now: number | null): string {
+  const width = Math.max(1, Math.floor(columns))
+  if (now === null || !Number.isFinite(now)) return FLOW_LINE.repeat(width)
+  const span = width + FLOW_LENGTH
+  const head = ((Math.floor(now / FLOW_INTERVAL_MS) * FLOW_STEP) % span) - FLOW_LENGTH
+  let line = ''
+  for (let i = 0; i < width; i++) line += i >= head && i < head + FLOW_LENGTH ? FLOW_HEAD : FLOW_LINE
+
+  return line
+}
 
 /** 1 行の見た目（Text にそのまま渡す）。 */
 export type TickerStyle = {
@@ -63,6 +95,13 @@ export const TICKER_KINDS: KindsOf<TickerSpec> = {
     isRunning: spec => spec.endedAt === null,
     text: (spec, frame) => `${spec.before}${formatElapsed((spec.endedAt ?? frame.now) - spec.startedAt)}${spec.after}`,
   },
+  flow: {
+    intervalMs: FLOW_INTERVAL_MS,
+    isRunning: spec => spec.running,
+    // 止まった表示（stillFrame は ticks 0）と、動きを減らす設定の面では止まった線。
+    text: (spec, frame) =>
+      flowLine(frame.columns, spec.running && !frame.isMotionReduced && frame.ticks > 0 ? frame.now : null),
+  },
 }
 
 function kindOf(spec: TickerSpec): TickerKind<TickerSpec> {
@@ -94,6 +133,8 @@ export type TickerProps = {
   at: number
   /** 描画したときの値の 1 行。部品が失敗したらこれを描く。 */
   still: string
+  /** ペインを描画したときの領域の幅（部品の領域の幅がまだ分からない最初の描画で使う）。 */
+  columns: number
 }
 
 /**

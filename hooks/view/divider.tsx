@@ -1,0 +1,51 @@
+// まとまりの間の区切り線（#27）。今の状況・作業の中身・コードのまとまりが変わる段の間に 1 本ずつ引く。
+//
+// 作業中（メインのターンかサブエージェントが実行中）だけ、線の上を濃い部分が流れる（部品 = core/ticker.ts の flow）。
+// 作業中でないとき・設定 motion がオフのとき・部品を置けない面では、止まった細い線（view/ticker.tsx の tickerLine が決める）。
+// 考え方は scasella/claude-flightdeck（MIT）の「作業中だけ動く区切り線」を参考にした。ソースは流用していない。
+import type { ElementTable, PluginOptions, RenderElement } from 'claude-code'
+
+import type { CockpitFeatureState } from '../../types'
+import type { ViewContext } from '../core/feature'
+import { tickerLine } from './ticker'
+
+/** 設定（userConfig の motion）。既定はオン（false・"false" を明示したときだけオフ）。 */
+export function isMotionOn(options: PluginOptions): boolean {
+  const value = options.motion
+
+  return value !== false && value !== 'false'
+}
+
+// 読み込み時はオン（設定を読むまでの既定）。
+let motion = true
+
+/** 設定を読み込む。register から呼ぶ（設定を変えると読み込み直される）。 */
+export function configureMotion(options: PluginOptions): void {
+  motion = isMotionOn(options)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * 作業中か：メインのターンが実行中（turn の reason が null）か、実行中のサブエージェントがある。
+ * イベントから組み立てた状態（featureState の turn・agents）を読むだけで、feature の中身は変えない。
+ */
+export function isWorking(featureState: CockpitFeatureState): boolean {
+  const turn = featureState.turn
+  if (isRecord(turn) && typeof turn.turnId === 'string' && turn.reason === null) return true
+  const agents = featureState.agents
+  if (isRecord(agents) && Array.isArray(agents.agents)) {
+    return agents.agents.some(agent => isRecord(agent) && agent.status === 'running')
+  }
+
+  return false
+}
+
+/** 区切り線の 1 行。id はペインの中で線ごとに別にする。 */
+export function dividerLine(ui: ElementTable, view: ViewContext, id: string, working: boolean): RenderElement {
+  const running = working && motion
+
+  return tickerLine(ui, view, `divider-${id}`, { kind: 'flow', running }, running ? { color: 'claude' } : { dimColor: true })
+}

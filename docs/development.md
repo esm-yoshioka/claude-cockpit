@@ -46,6 +46,7 @@ hooks/view/pane.tsx              $.state を読んで描画
 hooks/view/layout.ts             配置（行と左右 2 列・狭いときのタブ）
 hooks/view/summary.tsx           プロンプトの上（inline）に入るときの数行の要約
 hooks/view/ticker.tsx            部品を置くか止まった Text を置くかを決める（tickerLine）
+hooks/view/divider.tsx           まとまりの間の区切り線（作業中だけ流す。設定 motion）
 hooks/client/ticker.tsx          部品のサーフェスモジュール（ClientModule。surface.every で描き直す。$ は無い）
 tests/                           claude plugin test のテスト
 ```
@@ -79,7 +80,7 @@ feature の `render` からは `tickerLine(ui, view, id, spec, style)`（`view/t
   例外が出たら props の `still`（描画したときの値）を描き、以後は描き直しません。
 - `Client` を含むペインのツリーが拒否されたら、`register.tsx` の Pane フックの `.catch` がその面を覚え、`canTick: false` で描き直します。
 - `Button` の中には `Client` を置けません（ツリーが拒否される）。押せる部分と部品の行は分けて並べます。
-- 種類を足すときは `TickerSpec` と `TICKER_KINDS`（`intervalMs` / `isRunning` / `text`）に足します。
+- 種類は経過時間（`elapsed`、#22）と区切り線（`flow`、#27）です。種類を足すときは `TickerSpec` と `TICKER_KINDS`（`intervalMs` / `isRunning` / `text`）に足します。
   `text` には `TickerFrame`（時刻・領域の幅・`isMotionReduced`・描き直しの回数）が渡ります。置き方・動かし方・失敗時の扱いは共通です。
 - テストでは、部品が描いた Text は `ui.findAll({ type: 'Text', in: key })` で読みます（`tests/helpers.ts` の `shownIn` はペインと部品の Text をまとめて返す）。
   部品の時計は `ui.advance(ms)` で進みます。

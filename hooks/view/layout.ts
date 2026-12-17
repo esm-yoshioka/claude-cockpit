@@ -81,6 +81,32 @@ export function pairWidths(columns: number): [number, number] {
   return [left, inner - left]
 }
 
+/** 段のまとまり（#27）：今の状況・作業の中身・コード。まとまりが変わる段の間に区切り線を引く。 */
+export type LayoutGroup = 'status' | 'work' | 'code'
+
+const GROUP_OF: Readonly<Record<string, LayoutGroup>> = {
+  session: 'status',
+  branch: 'status',
+  pr: 'status',
+  permissions: 'status',
+  turn: 'status',
+  checks: 'status',
+  tasks: 'work',
+  agents: 'work',
+  log: 'work',
+  files: 'code',
+  commits: 'code',
+  worktrees: 'code',
+  issue: 'code',
+}
+
+/** 段のまとまり（中の最初のセクションで決める）。配置に無いセクションだけの段は null（前の段と同じまとまりとみなす）。 */
+export function rowGroup(row: LayoutRow): LayoutGroup | null {
+  const first = rowIds(row)[0]
+
+  return first === undefined ? null : (GROUP_OF[first] ?? null)
+}
+
 /**
  * 配置に載っていないセクションを最後に全幅で足した行。
  * order（設定の sections。書いた順の id）があれば、その順に並べ替える（sortRows）。
