@@ -170,6 +170,11 @@ export type ViewContext = {
   now: number
   /** 描画中に読んだ権限モードと effort（変わるとペインが描き直される）。 */
   live: SessionLive
+  /**
+   * サブエージェントのカードで選んで詳細を開いているエージェントの id（#26。ログの絞り込みに使う）。
+   * 選んでいない・サブエージェントのセクションを出していないときは null（無ければ null と同じ）。
+   */
+  selectedAgentId?: string | null
 }
 
 export type Feature = {

@@ -39,7 +39,7 @@ hooks/core/mask.ts               資格情報らしき文字列を *** に置き
 hooks/core/control.ts            表示する文字列から制御文字（ESC シーケンス・C0・C1）を取り除く（stripControl）
 hooks/core/feature.ts            セクション（feature）の型
 hooks/features/                  セクション本体（session / turn / tasks / branch / files / commits / worktrees / pr /
-                                 checks / agents / permissions / issue）
+                                 checks / agents / log / permissions / issue）
 hooks/features/index.ts          セクションの一覧（表示順）
 hooks/view/pane.tsx              $.state を読んで描画
 hooks/view/layout.ts             配置（行と左右 2 列・狭いときのタブ）
@@ -61,6 +61,8 @@ tests/                           claude plugin test のテスト
   新しいイベントを購読するときは、`CockpitEvents`（`core/feature.ts`）と `register.tsx` の `applyEvent` 呼び出しに足します。
 - `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く）。`null` を返すとセクションごと表示しません。
   折りたたみや選択中の行など表示上の状態は `viewState` に置き、Button の `onPress` から `setViewState(prev => next)` で書き換えます。
+  ほかの feature の `viewState` は読めません。サブエージェントのカードで選んでいるエージェントだけは `view.selectedAgentId` で読めます
+  （ログの絞り込みに使う。選んでいない・サブエージェントのセクションを出していないときは `null`）。
 
 ## 購読できるイベント
 

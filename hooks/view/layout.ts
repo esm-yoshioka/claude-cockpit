@@ -22,6 +22,8 @@ export const ROWS: readonly LayoutRow[] = [
   // 作業の中身
   { kind: 'full', ids: ['tasks'] },
   { kind: 'full', ids: ['agents'] },
+  // ログ（#26）：カードを選ぶとそのエージェントの行に絞られるので、サブエージェントのすぐ下に置く。
+  { kind: 'full', ids: ['log'] },
   // コード
   { kind: 'pair', left: ['files'], right: ['commits'] },
   { kind: 'full', ids: ['worktrees'] },
@@ -37,6 +39,8 @@ export const TABS: readonly LayoutTab[] = [
   { id: 'code', label: 'ファイル・コミット', features: ['files', 'commits', 'worktrees'] },
   { id: 'pr', label: 'PR', features: ['pr'] },
   { id: 'agents', label: 'エージェント', features: ['agents'] },
+  // ログ（#26）：長くなるので別のタブにする（カードで選んだエージェントの絞り込みはタブを替えても続く）。
+  { id: 'log', label: 'ログ', features: ['log'] },
   { id: 'plan', label: '計画・テスト', features: ['tasks', 'checks'] },
 ]
 
