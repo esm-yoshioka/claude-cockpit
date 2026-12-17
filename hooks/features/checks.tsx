@@ -25,13 +25,14 @@ import type { ElementTable, PluginOptions, RenderElement } from 'claude-code'
 import type { CockpitJson } from '../../types'
 import type { CockpitToolCall, Feature, ViewContext } from '../core/feature'
 import { formatAgo } from '../core/format'
+import { maskSecrets } from '../core/mask'
 
 export type CheckKind = 'test' | 'build'
 /** passed: 成功、failed: 失敗、interrupted: 中断、background: バックグラウンドで開始（結果不明）。 */
 export type CheckStatus = 'passed' | 'failed' | 'interrupted' | 'background'
 
 export type CheckRun = {
-  /** パターンに合った区切り（例 "npm test -- --watch=false"）。 */
+  /** パターンに合った区切り（例 "npm test -- --watch=false"。資格情報らしき文字列はマスク済み）。 */
   command: string
   status: CheckStatus
   /** 実行が終わった（結果が届いた）時刻。 */
@@ -403,7 +404,8 @@ const reduce: Feature['reduce'] = {
       // 件数が読めて 1 件以上なら、終了コードが 0 でも失敗（パイプの後ろの終了コードしか返らない場合）。
       const status = judged.status === 'passed' && failures !== null && failures > 0 ? 'failed' : judged.status
       next[kind] = {
-        command: clip(found[kind]!, MAX_COMMAND),
+        // 環境変数で渡したトークン（NPM_TOKEN=… npm test など）を $.state に載せない（#19）。
+        command: clip(maskSecrets(found[kind]!), MAX_COMMAND),
         status,
         at: now,
         exitCode: judged.exitCode,

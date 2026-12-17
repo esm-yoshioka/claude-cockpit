@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { On, ToolCallInput } from 'claude-code'
 
 import { MAX_TEXT, toToolCall } from '../hooks/core/events'
+import { MASK } from '../hooks/core/mask'
 import {
   displayCommand,
   CHECKS_TITLE,
@@ -337,6 +338,19 @@ test('ツール呼び出しの結果は変えずに返す（壊れた入力で�
   const reducer = checksFeature.reduce!['tool.call']!
   const e = toToolCall({ tool: 'Bash', command: 'npm test' } as ToolCallInput, { result: 'not an object', text: '' })
   expect(() => reducer('broken' as never, e, 0)).not.toThrow()
+})
+
+test('コマンドの資格情報は *** にしてから保存・表示する（#19）', async ($, on) => {
+  const token = 'npm_' + 'abcdefghijklmnopqrstuvwxyz0123456789'
+  setup(on)
+  await start($)
+  await bash($, `NPM_TOKEN=${token} npm test`)
+
+  for (const surface of SURFACES) {
+    const shown = await joined(surface, $)
+    expect(shown).toContain(`  NPM_TOKEN=${MASK} npm test`)
+    expect(shown).not.toContain('abcdefghij')
+  }
 })
 
 test('表示するコマンドから出力のリダイレクトを外す', () => {
