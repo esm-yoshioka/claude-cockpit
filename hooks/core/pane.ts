@@ -26,9 +26,13 @@ export async function openPane($: EngineInterface, options: { full?: boolean; te
   })
 }
 
-/** エンジン側の記録で判定する（モジュールの再読み込み後も正しい）。 */
+/**
+ * ペインが開いて描かれているか。エンジン側の記録で判定する（モジュールの再読み込み後も正しい）。
+ * 人が頼んでいない open（session.start など）で狭いターミナルに描かれないまま待っている間（isPlaced: false）は
+ * 開いていないとみなす（定期取得を走らせない。/cockpit は閉じずに開いて描かせる）。
+ */
 export async function isPaneOpen($: EngineInterface): Promise<boolean> {
   const panes = await $.ui.panes()
 
-  return panes.some(pane => pane.id === PANE_ID)
+  return panes.some(pane => pane.id === PANE_ID && pane.isPlaced)
 }
