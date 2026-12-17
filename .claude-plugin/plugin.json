@@ -18,6 +18,12 @@
       "title": "ビルドのコマンド",
       "description": "ビルドとみなすコマンドの先頭（カンマ区切り。* は任意の文字列）。空なら既定（npm run build, go build, cargo build, mvn, gradle など）。default を含めると既定に追加",
       "default": ""
+    },
+    "sections": {
+      "type": "string",
+      "title": "表示するセクション",
+      "description": "表示するセクションの id を表示したい順にカンマ区切りで（例 session,turn,branch,pr,issue）。書かないセクションは表示も取得もしない。空なら全セクションを既定の順番で。id: session, turn, tasks, branch, files, commits, worktrees, pr, checks, agents, permissions, issue",
+      "default": ""
     }
   }
 }

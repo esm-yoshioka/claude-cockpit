@@ -2,7 +2,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { CockpitSectionResult } from '../../types'
-import { FEATURES } from '../features'
+import { enabledFeatures } from '../features'
 import { isApplicable } from './feature'
 import type { CollectContext, Feature } from './feature'
 import { readActiveIssue } from './issue'
@@ -58,7 +58,8 @@ async function collectAll($: EngineInterface): Promise<void> {
       },
     }
 
-    const targets = FEATURES.filter(feature => feature.collect && isApplicable(feature, repo, gh))
+    // 設定（sections）で表示しないセクションは取得もしない。
+    const targets = enabledFeatures().filter(feature => feature.collect && isApplicable(feature, repo, gh))
     const entries = await Promise.all(
       targets.map(async feature => [feature.id, await collectOne(feature, ctx)] as const),
     )

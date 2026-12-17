@@ -25,6 +25,7 @@ import { detectIssueScope, findIssueNumber, isPersonPrompt, saveActiveIssue } fr
 import { isPaneOpen, PANE_ID } from './core/pane'
 import { refreshIfOpen } from './core/refresh'
 import { applyEvent, readPaneShown, saveSessionEffort, setPaneShown } from './core/state'
+import { configureSections } from './features'
 import { configureChecks } from './features/checks'
 import { renderPane } from './view/pane'
 
@@ -68,6 +69,8 @@ async function applyAgentUsage($: EngineInterface, agentId: string): Promise<voi
 export const register: Register = (on, options) => {
   // テスト・ビルド（#13）：設定（userConfig）のコマンドのパターンを読み込む（設定を変えると読み込み直される）。
   configureChecks(options)
+  // 表示するセクションと順番（#24）：設定（userConfig の sections）を読み込む。
+  configureSections(options)
 
   on('session.start', async ($, e, next) => {
     await $.command.register({

@@ -7,7 +7,7 @@ import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
-import { FEATURES } from '../features'
+import { configuredOrder, enabledFeatures } from '../features'
 import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidths, pickTab, rowsFor, savedTab, tabsFor } from './layout'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
@@ -35,7 +35,8 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
   const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
 
   // 各セクションは「見出し + 本文」。見出しはここで描き、feature は本文だけを返す。
-  const applicable = FEATURES.filter(feature => isApplicable(feature, snap.repo, snap.gh))
+  // 設定（sections）で選んだセクションだけ。並びは段・タブの組み立て（rowsFor / tabsFor）で設定の順にする。
+  const applicable = enabledFeatures().filter(feature => isApplicable(feature, snap.repo, snap.gh))
   const byId = new Map(applicable.map(feature => [feature.id, feature]))
 
   const renderBody = (feature: Feature, columns: number): RenderElement | null => {
@@ -96,7 +97,7 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
     // 行を上から積む。左右の行は、2 列にできる幅で両側に中身があるときだけ並べ、
     // 片側が空ならもう片側を全幅に、幅が足りなければ縦に積む。中身の無いセクション・行は詰める。
     const stack = (ids: readonly string[], columns: number) => ids.filter(hasBody).map(id => section(id, columns))
-    const rows = rowsFor(applicable.map(feature => feature.id)).flatMap((row, r): RenderElement[] => {
+    const rows = rowsFor(applicable.map(feature => feature.id), configuredOrder()).flatMap((row, r): RenderElement[] => {
       if (row.kind === 'full') {
         const ids = row.ids.filter(hasBody)
 
@@ -128,7 +129,7 @@ export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Pr
     )
   } else {
     // 狭い表示：中身のあるタブだけを並べ、選んだタブのセクションを出す。
-    const tabs = tabsFor(applicable.map(feature => feature.id)).filter(tab => tab.features.some(hasBody))
+    const tabs = tabsFor(applicable.map(feature => feature.id), configuredOrder()).filter(tab => tab.features.some(hasBody))
     const selected = pickTab(tabs, savedTab(viewState[LAYOUT_STATE_KEY]))
     const selectTab = (id: string) => {
       updateViewState($, LAYOUT_STATE_KEY, () => ({ tab: id })).catch(() => {
