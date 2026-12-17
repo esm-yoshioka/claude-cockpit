@@ -306,7 +306,8 @@ export const logFeature: Feature = {
     const isFiltered = agentId !== null
     const entries = filterEntries(state.entries, agentId)
     const expanded = isExpanded(viewState)
-    const shown = expanded ? entries : entries.slice(-PREVIEW_LINES)
+    // 新しい行を上に並べる（権限チェックのセクションと同じ向き）。
+    const shown = (expanded ? entries : entries.slice(-PREVIEW_LINES)).reverse()
     const hidden = entries.length - shown.length
     const toggle = () => setViewState(prev => ({ expanded: !isExpanded(prev) }))
 
@@ -315,17 +316,17 @@ export const logFeature: Feature = {
         {agentId !== null && (
           <Text dimColor wrap="truncate">{`「${agentLabel(state, agentId)}」の行だけ（カードの選択を外すと全部）`}</Text>
         )}
+        {entries.length === 0 ? (
+          <Text dimColor>このエージェントの行はまだありません</Text>
+        ) : (
+          shown.map((entry, i) => row(ui, entry, lineText(entry, state, isFiltered), i))
+        )}
         {entries.length > PREVIEW_LINES && (
           <Box flexDirection="row">
             <Button key={MORE_KEY} onPress={toggle}>
               {expanded ? '折りたたむ' : `古い ${hidden} 行も表示`}
             </Button>
           </Box>
-        )}
-        {entries.length === 0 ? (
-          <Text dimColor>このエージェントの行はまだありません</Text>
-        ) : (
-          shown.map((entry, i) => row(ui, entry, lineText(entry, state, isFiltered), i))
         )}
       </Box>
     )

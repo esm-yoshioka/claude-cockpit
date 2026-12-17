@@ -252,7 +252,7 @@ test(`表示は直近 ${PREVIEW_LINES} 行、残りはボタンで開く（時�
 
   for (const surface of SURFACES) {
     const folded = await logLines($, surface)
-    expect(folded.lines).toEqual([3, 4, 5, 6, 7].map(i => `› 依頼 ${i}`))
+    expect(folded.lines).toEqual([7, 6, 5, 4, 3].map(i => `› 依頼 ${i}`))
     expect(folded.buttons).toContain(MORE_KEY)
     expect(folded.found).toContain(formatTime(await clock.now()))
 
@@ -275,15 +275,15 @@ test('サブエージェントのカードを選んでいる間は、そのエ�
   for (const surface of SURFACES) {
     const all = await logLines($, surface)
     expect(all.lines).toEqual([
-      '› まとめて調べて',
-      '▶ 起動 前半を調査（Explore）',
-      '▶ 起動 後半を調査（Explore）',
-      '✎ [前半を調査] Write /work/repo/a.md',
       '✗ [後半を調査] エラー Bash false — Exit code 1',
+      '✎ [前半を調査] Write /work/repo/a.md',
+      '▶ 起動 後半を調査（Explore）',
+      '▶ 起動 前半を調査（Explore）',
+      '› まとめて調べて',
     ])
 
     const picked = await logLines($, surface, ['agent:a1'])
-    expect(picked.lines).toEqual(['▶ 起動 前半を調査（Explore）', '✎ Write /work/repo/a.md'])
+    expect(picked.lines).toEqual(['✎ Write /work/repo/a.md', '▶ 起動 前半を調査（Explore）'])
     expect(picked.found).toContain('「前半を調査」の行だけ（カードの選択を外すと全部）')
 
     // 閉じると全部に戻る
