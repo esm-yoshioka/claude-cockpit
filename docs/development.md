@@ -39,11 +39,12 @@ hooks/core/mask.ts               資格情報らしき文字列を *** に置き
 hooks/core/control.ts            表示する文字列から制御文字（ESC シーケンス・C0・C1）を取り除く（stripControl）
 hooks/core/feature.ts            セクション（feature）の型
 hooks/features/                  セクション本体（session / turn / tasks / branch / files / commits / worktrees / pr /
-                                 checks / agents / permissions / issue）
+                                 checks / agents / log / permissions / issue）
 hooks/features/index.ts          セクションの一覧（表示順）
 hooks/core/ticker.ts             部分だけ定期的に描き直す部品の中身（種類の一覧 TICKER_KINDS と 1 行の文字列。純関数）
 hooks/view/pane.tsx              $.state を読んで描画
 hooks/view/layout.ts             配置（行と左右 2 列・狭いときのタブ）
+hooks/view/summary.tsx           プロンプトの上（inline）に入るときの数行の要約
 hooks/view/ticker.tsx            部品を置くか止まった Text を置くかを決める（tickerLine）
 hooks/client/ticker.tsx          部品のサーフェスモジュール（ClientModule。surface.every で描き直す。$ は無い）
 tests/                           claude plugin test のテスト
@@ -53,6 +54,7 @@ tests/                           claude plugin test のテスト
 
 `hooks/features/` に `Feature` を実装し、`hooks/features/index.ts` の `FEATURES` に加えます。
 配置は `hooks/view/layout.ts` で決めるので、そこにも足します（足し忘れは最後に全幅、概要タブの末尾に出ます）。
+プロンプトの上（inline）の要約（`hooks/view/summary.tsx`）には自動では載りません。載せるときは、そこに 1 行を作る関数を足して `summaryLines` に並べます。
 
 - `collect(ctx)`：定期取得。`ctx.run(argv)` で git / gh を実行する。`ctx.activeIssue` は対応中の issue 番号。
   例外を投げるとそのセクションだけにエラーを表示します。
@@ -62,6 +64,8 @@ tests/                           claude plugin test のテスト
   新しいイベントを購読するときは、`CockpitEvents`（`core/feature.ts`）と `register.tsx` の `applyEvent` 呼び出しに足します。
 - `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く）。`null` を返すとセクションごと表示しません。
   折りたたみや選択中の行など表示上の状態は `viewState` に置き、Button の `onPress` から `setViewState(prev => next)` で書き換えます。
+  ほかの feature の `viewState` は読めません。サブエージェントのカードで選んでいるエージェントだけは `view.selectedAgentId` で読めます
+  （ログの絞り込みに使う。選んでいない・サブエージェントのセクションを出していないときは `null`）。
 
 ## 時間で変わる部分（部品）
 

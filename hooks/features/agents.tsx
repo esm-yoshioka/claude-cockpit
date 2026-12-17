@@ -580,3 +580,17 @@ export const agentsFeature: Feature = {
     )
   },
 }
+
+/**
+ * 詳細を開いているエージェントの id（ログの絞り込み、#26）。render と同じ決め方で、
+ * 選んでいても今は出していないもの（前のターンの分を隠しているときなど）は null。
+ */
+export function openedAgentId(local: CockpitJson | undefined, viewState: CockpitJson | undefined): string | null {
+  const selected = selectedId(viewState)
+  if (selected === null) return null
+  const { agents, turnStartedAt } = toLocal(local)
+  const agent = agents.find(item => item.id === selected)
+  if (!agent) return null
+
+  return isOldShown(viewState) || !isFromEarlierTurn(agent, turnStartedAt) ? agent.id : null
+}
