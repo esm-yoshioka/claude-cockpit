@@ -68,8 +68,13 @@ claude plugin update cockpit
 | --- | --- |
 | `testCommands` | テストとみなすコマンドの先頭（カンマ区切り。`*` は任意の文字列。例 `just test, task test*`） |
 | `buildCommands` | ビルドとみなすコマンドの先頭（書き方は同じ） |
+| `openOnStart` | セッションの開始時にペインを開く（既定はオフ） |
 
-空なら既定（npm test、pytest、go test、cargo test、npm run build、mvn、gradle など）を使い、`default` を含めると既定に追加します。
+`testCommands` / `buildCommands` が空なら既定（npm test、pytest、go test、cargo test、npm run build、mvn、gradle など）を使い、`default` を含めると既定に追加します。
+
+`openOnStart` をオンにすると、Claude Code の起動時（`--resume` / `--continue` での起動を含む）にペインを開きます。
+自動で開くペインは、ターミナルが 144 桁以上（前に開いていて手で閉じていなければ 110 桁以上）のときだけ表示されます。
+それより狭いときは表示されないまま待ち、ターミナルを広げるか `/cockpit` を実行すると表示されます（待っている間は取得しません）。
 
 ## 開発
 
