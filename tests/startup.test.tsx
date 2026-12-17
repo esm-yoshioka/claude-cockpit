@@ -6,15 +6,15 @@ import { cockpit, engine, GITHUB, texts } from './helpers'
 const START = { cwd: '/work/repo', surface: 'terminal', isInteractive: true } as const
 const TWO_MINUTES = 2 * 60 * 1000
 
-test('設定の値：true（文字列の "true" も）だけをオンとみなし、既定はオフ', async () => {
-  expect(isOpenOnStart({})).toBe(false)
+test('設定の値：false（文字列の "false" も）だけをオフとみなし、既定はオン', async () => {
+  expect(isOpenOnStart({})).toBe(true)
   expect(isOpenOnStart({ openOnStart: false })).toBe(false)
   expect(isOpenOnStart({ openOnStart: 'false' })).toBe(false)
   expect(isOpenOnStart({ openOnStart: true })).toBe(true)
   expect(isOpenOnStart({ openOnStart: 'true' })).toBe(true)
 })
 
-test('既定（openOnStart オフ）ではセッションの開始時に開かない', async ($, on) => {
+test('openOnStart をオフにすると、セッションの開始時に開かない', { options: { openOnStart: false } }, async ($, on) => {
   const { open, calls, clock } = engine(on, GITHUB)
   await $.session.start(START)
   await clock.advance(1)
@@ -23,7 +23,7 @@ test('既定（openOnStart オフ）ではセッションの開始時に開か�
   expect(calls.length).toBe(0)
 })
 
-test('openOnStart：開始を待たせずに後から開き、開いたら取得する', { options: { openOnStart: true } }, async ($, on) => {
+test('既定（openOnStart オン）：開始を待たせずに後から開き、開いたら取得する', async ($, on) => {
   const { open, opens, calls, clock } = engine(on, GITHUB)
   await $.session.start(START)
   // セッションの開始は open を待たない（タイマーで後から開く）

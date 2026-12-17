@@ -70,7 +70,7 @@ async function applyAgentUsage($: EngineInterface, agentId: string): Promise<voi
 export const register: Register = (on, options) => {
   // テスト・ビルド（#13）：設定（userConfig）のコマンドのパターンを読み込む（設定を変えると読み込み直される）。
   configureChecks(options)
-  // セッションの開始時にペインを開く（#28）：設定（userConfig の openOnStart）。既定はオフ。
+  // セッションの開始時にペインを開く（#28）：設定（userConfig の openOnStart）。既定はオン。
   const shouldOpenOnStart = isOpenOnStart(options)
   resetStartup()
 

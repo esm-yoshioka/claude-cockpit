@@ -82,7 +82,10 @@ test('/cockpit refresh で再取得し、不明なサブコマンドには使い
   expect(unknown.text).toContain('使い方')
 })
 
-test('2 分ごとの取得はペインを閉じている間は走らない', async ($, on) => {
+// 閉じている間を確かめるので、セッションの開始時に開かない設定にする（既定はオン、#28）。
+const CLOSED_AT_START = { options: { openOnStart: false } }
+
+test('2 分ごとの取得はペインを閉じている間は走らない', CLOSED_AT_START, async ($, on) => {
   const { calls, clock } = engine(on, GITHUB)
   await $.session.start({ cwd: '/work/repo', surface: 'terminal', isInteractive: true })
 
@@ -104,7 +107,7 @@ test('origin の URL から owner/name を取り出す', async () => {
   expect(parseGithubSlug('git@github.example.com:octo/hello.git')).toBe(null)
 })
 
-test('ターン終了時、ペインが開いていれば再取得する（サブエージェントのターンでは取得しない）', async ($, on) => {
+test('ターン終了時、ペインが開いていれば再取得する（サブエージェントのターンでは取得しない）', CLOSED_AT_START, async ($, on) => {
   const { calls, clock } = engine(on, GITHUB)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.session.start({ cwd: '/work/repo', surface: 'terminal', isInteractive: true })

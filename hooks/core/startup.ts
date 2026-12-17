@@ -9,11 +9,11 @@ import { isPaneOpen, openPane } from './pane'
 import { refresh } from './refresh'
 import { claimOpenOnStart } from './state'
 
-/** 設定（userConfig の openOnStart）。既定はオフ。 */
+/** 設定（userConfig の openOnStart）。既定はオン（false・"false" を明示したときだけオフ）。 */
 export function isOpenOnStart(options: PluginOptions): boolean {
   const value = options.openOnStart
 
-  return value === true || value === 'true'
+  return value !== false && value !== 'false'
 }
 
 // 描かれないまま待っているペインが、描かれたら取得するための印（同じ読み込みの中だけ。
