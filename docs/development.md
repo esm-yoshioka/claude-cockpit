@@ -33,6 +33,7 @@ hooks/core/repo.ts               git リポジトリ／GitHub origin／gh ログ
 hooks/core/issue.ts              対応中 issue 番号の検出と保存（$.store、キーは active-issue:<owner/name>:<branch>）
 hooks/core/refresh.ts            取得して $.state に書く
 hooks/core/state.ts              $.state の定義と読み書き、イベントを各 feature の reducer に通す
+hooks/core/startup.ts            セッションの開始時にペインを開く（設定 openOnStart。描かれるまで取得しない）
 hooks/core/events.ts             エンジンのイベントを reducer に渡す形（CockpitEvents）に変換・切り詰める
 hooks/core/mask.ts               資格情報らしき文字列を *** に置き換える（maskSecrets / maskJson）
 hooks/core/control.ts            表示する文字列から制御文字（ESC シーケンス・C0・C1）を取り除く（stripControl）

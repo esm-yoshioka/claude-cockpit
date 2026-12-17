@@ -51,6 +51,8 @@ declare module 'claude-code' {
       sessionEffort: string | null
       /** Cockpit ペインが開いているか（ui.open / ui.close で記録。フッターの表示切り替えに使う）。 */
       isPaneShown: boolean
+      /** セッションの開始時にペインを開いたか（openOnStart。再読み込みで開き直さないための印）。 */
+      isOpenOnStartClaimed: boolean
     }
   }
 }

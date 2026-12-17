@@ -27,7 +27,7 @@ CLI（ターミナル）と Claude Desktop の Code タブ（Windows ローカ�
 ```
 
 marketplace を追加するか聞かれたら `y`、スコープはそのまま Enter（ユーザースコープ。どのプロジェクトでも使えます）。
-続けて設定画面（テスト・ビルドのコマンド、表示するセクション）が出ます（空のままで既定のコマンド・全セクションを使います）。
+続けて設定画面（テスト・ビルドのコマンド、表示するセクション、開始時に開くか）が出ます（そのままで既定のコマンド・全セクションを使い、起動時にペインを開きます）。
 
 シェルからは：
 
@@ -68,7 +68,7 @@ claude plugin update cockpit
 | --- | --- |
 | `testCommands` | テストとみなすコマンドの先頭（カンマ区切り。`*` は任意の文字列。例 `just test, task test*`） |
 | `buildCommands` | ビルドとみなすコマンドの先頭（書き方は同じ） |
-
+| `openOnStart` | セッションの開始時にペインを開く（既定はオン） |
 | `sections` | 表示するセクションの id を、表示したい順にカンマ区切りで（例 `session, turn, branch, pr, issue`） |
 
 `testCommands` と `buildCommands` は、空なら既定（npm test、pytest、go test、cargo test、npm run build、mvn、gradle など）を使い、`default` を含めると既定に追加します。
@@ -92,6 +92,10 @@ claude plugin update cockpit
 
 並べ替えるのは段とタブの順番と、同じ列・同じタブの中の順番です。どのセクションが同じ段か、左右のどちらに出るかは変わりません。
 たとえば `files, branch, session` なら、変更ファイルの段（全幅）→ セッション ｜ ブランチ の順になります（セッションは左のまま）。
+
+`openOnStart` がオン（既定）なら、Claude Code の起動時（`--resume` / `--continue` での起動を含む）にペインを開きます。
+自動で開くペインは、ターミナルが 144 桁以上（前に開いていて手で閉じていなければ 110 桁以上）のときだけ表示されます。
+それより狭いときは表示されないまま待ち、ターミナルを広げるか `/cockpit` を実行すると表示されます（待っている間は取得しません）。
 
 ## 開発
 

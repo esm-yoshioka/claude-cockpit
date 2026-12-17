@@ -1,7 +1,7 @@
 // テスト共通：エンジンの代わり（ペインの開閉・時計・git / gh の応答）と描画の読み取り。
 import { mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, PaneOpenArgs } from 'claude-code'
 
 export const SURFACES = ['terminal', 'desktop'] as const
 
@@ -32,9 +32,13 @@ export const GITHUB: World = {
  * エンジンの代わり：ペインの開閉と git / gh の応答。
  * world のキーは argv を空白でつないだもの。無いコマンドは終了コード 1 で失敗する。
  * 'missing' はコマンドが起動できない（$.process.run が reject する）ことを表す。
+ * place は open を描くか（false なら狭いターミナルで描かれないまま待つ。placed に足すと描かれる）。既定はいつも描く。
  */
-export function engine(on: On, world: World) {
+export function engine(on: On, world: World, options: { place?: () => boolean } = {}) {
   const open = new Set<string>()
+  const placed = new Set<string>()
+  /** $.ui.open に渡された引数（新しいものが後ろ）。 */
+  const opens: PaneOpenArgs[] = []
   const calls: string[] = []
 
   const clock = mock.clock(on, { now: Date.UTC(2026, 11, 16, 3, 0) })
@@ -42,16 +46,24 @@ export function engine(on: On, world: World) {
   on('command.register', () => ({ value: { command: 'cockpit' } }))
   on('ui.open', (_, e) => {
     open.add(e.id)
+    opens.push(e)
+    if (options.place?.() ?? true) placed.add(e.id)
+    if (!placed.has(e.id)) return { value: { isPlaced: false, reason: 'terminal too narrow' } }
 
     return { value: { isPlaced: true } }
   })
   on('ui.close', (_, e) => {
     open.delete(e.id)
+    placed.delete(e.id)
 
     return { value: undefined }
   })
   on('ui.panes', () => ({
-    value: [...open].map(id => ({ id, title: 'Cockpit', isShown: true, isFocused: false, isPlaced: true })),
+    value: [...open].map(id => {
+      const isPlaced = placed.has(id)
+
+      return { id, title: 'Cockpit', isShown: isPlaced, isFocused: false, isPlaced }
+    }),
   }))
   on('process.run', (_, e) => {
     const line = e.argv.join(' ')
@@ -70,7 +82,7 @@ export function engine(on: On, world: World) {
     }
   })
 
-  return { open, calls, clock }
+  return { open, placed, opens, calls, clock }
 }
 
 export type TestEngine = Parameters<TestBody>[0]
