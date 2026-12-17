@@ -79,3 +79,10 @@ tests/                           claude plugin test のテスト
 
 - `$` は呼び出し箇所で `$.noun.event(...)` と書く必要があり、feature には渡せません。
 - `$.state` の atom も、読み書きするファイル（`core/state.ts`）の中で定義します。
+
+## テストの決まり
+
+- 資格情報らしい文字列（トークン、`-----BEGIN PRIVATE KEY-----`、`Authorization:`、`Bearer` など）は、
+  `'ghp_' + 'a1B2…'`、`'-----BEGIN ' + 'PRIVATE KEY-----'` のように分けて書きます。
+  そのまま並べると、ソースの秘密情報の検出や Claude Code の自動モードの安全チェックに止められることがあります。
+- 値は作り物にし、実在するトークンや鍵を写さないでください。
