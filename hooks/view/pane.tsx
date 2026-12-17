@@ -18,7 +18,39 @@ export const LOADING_TEXT = '読み込み中…'
 /** 狭い表示のタブのボタンの key。 */
 export const tabKey = (id: string) => `tab:${id}`
 
+/** ペイン全体を描けなかったときの 1 行の表示（後ろに理由が続く）。 */
+export const PANE_ERROR_TEXT = '描画できませんでした'
+
+/**
+ * ペインを描く。配置・枠・状態の読み込みなどで例外が出たら、空のペインやエンジン側のエラーにせず、
+ * 理由つきの 1 行を返す。セクション単位の失敗は renderBody がそのセクションの中で受ける。
+ */
 export async function renderPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
+  try {
+    return await drawPane($, e)
+  } catch (err) {
+    // ここで resolve に失敗したら描けるものが無いので、エンジンに任せる。
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box>
+        <Text color="error" wrap="truncate">
+          {`${PANE_ERROR_TEXT}: ${paneErrorReason(err)}`}
+        </Text>
+      </Box>
+    )
+  }
+}
+
+/** 例外の理由を 1 行にする（複数行のメッセージは最初の行だけ）。 */
+export function paneErrorReason(err: unknown): string {
+  const message = err instanceof Error ? err.message || err.name : String(err)
+  const line = message.split(/\r?\n/).find(part => part.trim().length > 0)?.trim()
+
+  return line ?? '理由不明'
+}
+
+async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const ui = $.ui.resolve(e)
   const { Box, Text, Button } = ui
   const { snapshot: snap, isRefreshing: busy, featureState, viewState } = await readPaneState($)
