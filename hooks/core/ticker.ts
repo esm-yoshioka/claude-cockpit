@@ -25,7 +25,7 @@ export type ElapsedTicker = {
 }
 
 /**
- * 区切り線（#27）：まとまりの間の 1 本の線。作業中（running）は濃い線の一続きが左から右へ流れる。
+ * 区切り線（#27）：まとまりの間の 1 本の線。作業中（running）は彗星（·•●）が左から右へ流れる。
  * running でなければ、動きを減らす設定の面でも、止まった細い線。
  */
 export type FlowTicker = {
@@ -36,34 +36,51 @@ export type FlowTicker = {
 /** 部品の種類（kind で見分ける）。種類を足すときはここに足す。値は JSON にできる形だけにする（Client の props で渡す）。 */
 export type TickerSpec = ElapsedTicker | FlowTicker
 
-/** 区切り線の細い線と、流れる部分の濃い線（どちらも 1 桁の罫線）。 */
-export const FLOW_LINE = '─'
-export const FLOW_HEAD = '━'
-/** 流れる部分の長さ（桁）と、1 コマで進む桁数・1 コマの間隔（ms）。 */
-export const FLOW_LENGTH = 8
-export const FLOW_STEP = 2
-export const FLOW_INTERVAL_MS = 120
-
-/**
- * 区切り線の 1 行。now が null なら止まった線。
- * 流れる位置は時刻から決める（ペインを描き直しても位置が飛ばず、2 本の線は同じ位置で揃って流れる）。
- */
-export function flowLine(columns: number, now: number | null): string {
-  const width = Math.max(1, Math.floor(columns))
-  if (now === null || !Number.isFinite(now)) return FLOW_LINE.repeat(width)
-  const span = width + FLOW_LENGTH
-  const head = ((Math.floor(now / FLOW_INTERVAL_MS) * FLOW_STEP) % span) - FLOW_LENGTH
-  let line = ''
-  for (let i = 0; i < width; i++) line += i >= head && i < head + FLOW_LENGTH ? FLOW_HEAD : FLOW_LINE
-
-  return line
-}
-
 /** 1 行の見た目（Text にそのまま渡す）。 */
 export type TickerStyle = {
   color?: string
   bold?: boolean
   dimColor?: boolean
+}
+
+/** 1 行の中で見た目を分けた一続き（左から順に横に並べる）。style が無ければ行の見た目のまま。 */
+export type TickerSegment = { text: string; style?: TickerStyle }
+
+/** 区切り線の細い線と、流れる彗星（尾 · • と頭 ●。どれも 1 桁）。 */
+export const FLOW_LINE = '─'
+export const FLOW_MARK = '·•●'
+/** 1 コマの間隔（ms）。1 コマで 1 桁進む。 */
+export const FLOW_INTERVAL_MS = 80
+/** 線は薄く、彗星は濃い色で描く。 */
+export const FLOW_LINE_STYLE: TickerStyle = { dimColor: true }
+export const FLOW_MARK_STYLE: TickerStyle = { color: 'claude', bold: true }
+
+/**
+ * 区切り線を見た目ごとに分ける。now が null なら止まった線（1 つ）。
+ * 彗星の位置は時刻から決める（ペインを描き直しても位置が飛ばず、2 本の線は同じ位置で揃って流れる）。
+ * 左の端から入り、右の端から抜ける（端では一部だけ見える）。
+ */
+export function flowSegments(columns: number, now: number | null): TickerSegment[] {
+  const width = Math.max(1, Math.floor(columns))
+  if (now === null || !Number.isFinite(now)) return [{ text: FLOW_LINE.repeat(width), style: FLOW_LINE_STYLE }]
+  const length = FLOW_MARK.length
+  // 彗星の左端の位置（-length から width - 1 まで）。
+  const left = (Math.floor(now / FLOW_INTERVAL_MS) % (width + length)) - length
+  const from = Math.max(0, left)
+  const to = Math.min(width, left + length)
+  const segments: TickerSegment[] = []
+  if (from > 0) segments.push({ text: FLOW_LINE.repeat(from), style: FLOW_LINE_STYLE })
+  if (to > from) segments.push({ text: FLOW_MARK.slice(from - left, to - left), style: FLOW_MARK_STYLE })
+  if (width > Math.max(to, from)) segments.push({ text: FLOW_LINE.repeat(width - Math.max(to, from)), style: FLOW_LINE_STYLE })
+
+  return segments
+}
+
+/** 区切り線の 1 行（見た目を分けずにつないだ文字列）。 */
+export function flowLine(columns: number, now: number | null): string {
+  return flowSegments(columns, now)
+    .map(segment => segment.text)
+    .join('')
 }
 
 /** ある時点で描く 1 コマの条件。 */
@@ -85,6 +102,8 @@ type TickerKind<S> = {
   isRunning: (spec: S) => boolean
   /** そのコマの 1 行。 */
   text: (spec: S, frame: TickerFrame) => string
+  /** そのコマの 1 行を見た目ごとに分けたもの（部品が描く）。無ければ text をそのまま 1 つで描く。 */
+  segments?: (spec: S, frame: TickerFrame) => TickerSegment[]
 }
 
 type KindsOf<T extends { kind: string }> = { [K in T['kind']]: TickerKind<Extract<T, { kind: K }>> }
@@ -98,10 +117,14 @@ export const TICKER_KINDS: KindsOf<TickerSpec> = {
   flow: {
     intervalMs: FLOW_INTERVAL_MS,
     isRunning: spec => spec.running,
-    // 止まった表示（stillFrame は ticks 0）と、動きを減らす設定の面では止まった線。
-    text: (spec, frame) =>
-      flowLine(frame.columns, spec.running && !frame.isMotionReduced && frame.ticks > 0 ? frame.now : null),
+    text: (spec, frame) => flowLine(frame.columns, flowNow(spec, frame)),
+    segments: (spec, frame) => flowSegments(frame.columns, flowNow(spec, frame)),
   },
+}
+
+/** 区切り線を流す時刻。止まった表示（stillFrame は ticks 0）と、動きを減らす設定の面では null（止まった線）。 */
+function flowNow(spec: FlowTicker, frame: TickerFrame): number | null {
+  return spec.running && !frame.isMotionReduced && frame.ticks > 0 ? frame.now : null
 }
 
 function kindOf(spec: TickerSpec): TickerKind<TickerSpec> {
@@ -118,6 +141,13 @@ export function isTickerRunning(spec: TickerSpec): boolean {
 
 export function tickerText(spec: TickerSpec, frame: TickerFrame): string {
   return kindOf(spec).text(spec, frame)
+}
+
+/** 部品が描く 1 コマ（見た目ごとに分けたもの）。 */
+export function tickerSegments(spec: TickerSpec, frame: TickerFrame): TickerSegment[] {
+  const kind = kindOf(spec)
+
+  return kind.segments ? kind.segments(spec, frame) : [{ text: kind.text(spec, frame) }]
 }
 
 /** 止まった表示（描画したときの値）の 1 コマ。 */
