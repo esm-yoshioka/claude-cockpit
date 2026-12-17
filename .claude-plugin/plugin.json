@@ -22,7 +22,7 @@
     "sections": {
       "type": "string",
       "title": "表示するセクション",
-      "description": "表示するセクションの id を表示したい順にカンマ区切りで（例 session,turn,branch,pr,issue）。書かないセクションは表示も取得もしない。空なら全セクションを既定の順番で。id: session, turn, tasks, branch, files, commits, worktrees, pr, checks, agents, permissions, issue",
+      "description": "表示するセクションの id を表示したい順にカンマ区切りで（例 session,turn,branch,pr,issue）。書かないセクションは表示も取得もしない。空なら全セクションを既定の順番で。id: session, turn, tasks, branch, files, commits, worktrees, pr, checks, agents, log, permissions, issue",
       "default": ""
     },
     "openOnStart": {

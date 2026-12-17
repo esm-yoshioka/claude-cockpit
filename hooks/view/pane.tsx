@@ -1,13 +1,14 @@
 // ペインの描画。$.state を読むだけで、書き込みはしない。
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
-import type { CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../../types'
+import type { CockpitFeatureState, CockpitGh, CockpitJson, CockpitRepo, CockpitSnapshot } from '../../types'
 import { isApplicable } from '../core/feature'
 import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
 import { configuredOrder, enabledFeatures } from '../features'
+import { openedAgentId } from '../features/agents'
 import { canPair, COLUMN_GAP, isWide, LAYOUT_STATE_KEY, pairWidths, pickTab, rowsFor, savedTab, tabsFor } from './layout'
 
 export const NOT_REPO_TEXT = 'git/GitHub リポジトリではありません'
@@ -65,6 +66,8 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>): Promise<Ren
 
   const [now, live] = await Promise.all([$.clock.now(), readSessionLive($)])
   const view: ViewContext = { surface: e.surface, columns: e.props.bodyColumns, snapshot: snap, now, live }
+  // サブエージェントのカードで選んでいるエージェント（ログの絞り込み、#26）。
+  view.selectedAgentId = selectedAgent(featureState, viewState)
 
   // 各セクションは「見出し + 本文」。見出しはここで描き、feature は本文だけを返す。
   // 設定（sections）で選んだセクションだけ。並びは段・タブの組み立て（rowsFor / tabsFor）で設定の順にする。
@@ -238,4 +241,11 @@ function glance(snap: CockpitSnapshot): string {
   if (snap.repo.kind === 'github') return `Cockpit · ${snap.repo.slug}`
 
   return `Cockpit · ${NOT_REPO_TEXT}`
+}
+
+/** サブエージェントのセクションを出していて、カードで選んで詳細を開いているエージェントの id（#26）。 */
+function selectedAgent(featureState: CockpitFeatureState, viewState: CockpitFeatureState): string | null {
+  if (!enabledFeatures().some(feature => feature.id === 'agents')) return null
+
+  return openedAgentId(featureState['agents'], viewState['agents'])
 }

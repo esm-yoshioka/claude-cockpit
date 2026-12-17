@@ -81,13 +81,14 @@ test('段：中のセクションのうち最も前に書かれたものの順�
     // 書かれていない段は今の順のまま最後に
     { kind: 'full', ids: ['tasks'] },
     { kind: 'full', ids: ['agents'] },
+    { kind: 'full', ids: ['log'] },
     { kind: 'full', ids: ['worktrees'] },
   ])
 })
 
 test('タブ：中のセクションのうち最も前に書かれたものの順に並べ、タブの中も書いた順にする', () => {
   const tabs = sortTabs(TABS, ['checks', 'turn', 'files', 'session'])
-  expect(tabs.map(tab => tab.id)).toEqual(['plan', 'overview', 'code', 'issue', 'pr', 'agents'])
+  expect(tabs.map(tab => tab.id)).toEqual(['plan', 'overview', 'code', 'issue', 'pr', 'agents', 'log'])
   expect(tabs.find(tab => tab.id === 'plan')!.features).toEqual(['checks', 'tasks'])
   expect(tabs.find(tab => tab.id === 'overview')!.features).toEqual(['turn', 'session', 'branch', 'permissions'])
 })
