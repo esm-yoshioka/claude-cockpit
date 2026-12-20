@@ -7,6 +7,7 @@ import type { Feature, ViewContext } from '../core/feature'
 import { formatClock } from '../core/format'
 import { refresh } from '../core/refresh'
 import { readPaneState, readSessionLive, updateViewState } from '../core/state'
+import { ROLE } from '../core/theme'
 import { configuredOrder, enabledFeatures } from '../features'
 import { openedAgentId } from '../features/agents'
 import { dividerLine, isWorking } from './divider'
@@ -58,7 +59,7 @@ export async function renderPane(
 
     return (
       <Box>
-        <Text color="error" wrap="truncate">
+        <Text color={ROLE.fail} wrap="truncate">
           {`${PANE_ERROR_TEXT}: ${paneErrorReason(err)}`}
         </Text>
       </Box>
@@ -123,7 +124,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
     const result = snap.sections[feature.id]
     if (result && !result.ok) {
       return (
-        <Text color="error" wrap="truncate">
+        <Text color={ROLE.fail} wrap="truncate">
           {result.error}
         </Text>
       )
@@ -143,7 +144,7 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
     } catch (err) {
       // 1 つのセクションの描画失敗でペイン全体を落とさない。
       return (
-        <Text color="error" wrap="truncate">
+        <Text color={ROLE.fail} wrap="truncate">
           表示できませんでした: {err instanceof Error ? err.message : String(err)}
         </Text>
       )
@@ -162,11 +163,10 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
     const body = columns === width ? bodies.get(id) : renderBody(feature, columns)
     if (body == null) return null
 
+    // 見出しは太字の短い英語の名前（#31）。色はまとまりの見出しの行に任せ、ここでは付けない。
     return (
       <Box key={id} flexDirection="column">
-        <Text bold color="claude">
-          {feature.title}
-        </Text>
+        <Text bold>{feature.title}</Text>
         {body}
       </Box>
     )
@@ -176,27 +176,28 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
   if (isWide(e.surface, width)) {
     // 行を上から積む。左右の行は、2 列にできる幅で両側に中身があるときだけ並べ、
     // 片側が空ならもう片側を全幅に、幅が足りなければ縦に積む。中身の無いセクション・行は詰める。
+    // 同じ列のセクションは空行を挟まずに積む（見出しの太字で分かれる、#31）。段の間は 1 行空ける。
     const stack = (ids: readonly string[], columns: number) => ids.filter(hasBody).map(id => section(id, columns))
     const drawRow = (row: LayoutRow, r: number): RenderElement | null => {
       if (row.kind === 'full') {
         const ids = row.ids.filter(hasBody)
 
-        return ids.length === 0 ? null : <Box key={`row-${r}`} flexDirection="column" gap={1}>{stack(ids, width)}</Box>
+        return ids.length === 0 ? null : <Box key={`row-${r}`} flexDirection="column">{stack(ids, width)}</Box>
       }
       const left = row.left.filter(hasBody)
       const right = row.right.filter(hasBody)
       if (left.length === 0 && right.length === 0) return null
       if (left.length === 0 || right.length === 0 || !canPair(width)) {
-        return <Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>
+        return <Box key={`row-${r}`} flexDirection="column">{stack([...left, ...right], width)}</Box>
       }
       const [leftWidth, rightWidth] = pairWidths(width)
 
       return (
         <Box key={`row-${r}`} flexDirection="row" gap={COLUMN_GAP}>
-          <Box key="left" flexDirection="column" gap={1} width={leftWidth} flexShrink={1}>
+          <Box key="left" flexDirection="column" width={leftWidth} flexShrink={1}>
             {stack(left, leftWidth)}
           </Box>
-          <Box key="right" flexDirection="column" gap={1} width={rightWidth} flexShrink={1}>
+          <Box key="right" flexDirection="column" width={rightWidth} flexShrink={1}>
             {stack(right, rightWidth)}
           </Box>
         </Box>
@@ -207,20 +208,30 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
 
       return element === null ? [] : [{ group: rowGroup(row), element }]
     })
-    // まとまり（今の状況・作業の中身・コード）が変わる段の間に区切り線を引く（#27）。作業中だけ線が流れる。
+    // まとまり（今の状況・作業の中身・コード）ごとに、頭に見出しの行を引く（#27・#31）。作業中だけ線が流れる。
+    // 見出しの行のすぐ下に段を置き、段の間・まとまりの間は 1 行空ける。
     const working = isWorking(featureState)
-    const rows: RenderElement[] = []
+    const blocks: { key: string; heading: RenderElement | null; rows: RenderElement[] }[] = []
     let current: LayoutGroup | null = null
     drawn.forEach(({ group, element }, i) => {
-      if (group !== null) {
-        if (current !== null && group !== current) rows.push(dividerLine(ui, view, String(i), working))
+      if (group !== null && group !== current) {
+        blocks.push({ key: `group-${i}`, heading: dividerLine(ui, view, String(i), working, group), rows: [] })
         current = group
       }
-      rows.push(element)
+      // 配置に無いセクションだけの段（group が null）は、前のまとまりに続ける。
+      if (blocks.length === 0) blocks.push({ key: 'group-none', heading: null, rows: [] })
+      blocks.at(-1)!.rows.push(element)
     })
     sections = (
       <Box flexDirection="column" gap={1}>
-        {rows}
+        {blocks.map(block => (
+          <Box key={block.key} flexDirection="column">
+            {block.heading}
+            <Box flexDirection="column" gap={1}>
+              {block.rows}
+            </Box>
+          </Box>
+        ))}
       </Box>
     )
   } else {
@@ -236,11 +247,18 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
       <Box flexDirection="column" gap={1}>
         {tabs.length > 1 && (
           <Box flexDirection="row" flexWrap="wrap" gap={1}>
-            {tabs.map(tab => (
-              <Button key={tabKey(tab.id)} onPress={() => selectTab(tab.id)}>
-                {tab.id === selected.id ? `[${tab.label}]` : tab.label}
-              </Button>
-            ))}
+            {/* 選んでいるタブは反転・太字（色が無くても分かる、#31）、ほかは薄く。 */}
+            {tabs.map(tab =>
+              tab.id === selected.id ? (
+                <Button key={tabKey(tab.id)} label={tab.label} onPress={() => selectTab(tab.id)}>
+                  <Text bold inverse color={ROLE.accent}>{` ${tab.label} `}</Text>
+                </Button>
+              ) : (
+                <Button key={tabKey(tab.id)} dimColor onPress={() => selectTab(tab.id)}>
+                  {` ${tab.label} `}
+                </Button>
+              ),
+            )}
           </Box>
         )}
         {selected.features.filter(hasBody).map(id => section(id, width))}
@@ -258,7 +276,10 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
   )
 }
 
-/** ペインの見出しの行：リポジトリ・更新時刻（全画面なら「Esc で戻る」）・更新ボタン。 */
+/** タイトルバーの頭に反転して出すペインの名前。 */
+export const TITLE_BAR_LABEL = 'COCKPIT'
+
+/** ペインの見出しの行（タイトルバー）：ペインの名前・リポジトリ・更新時刻（全画面なら「Esc で戻る」）・更新ボタン。 */
 function headerRow(
   $: EngineInterface,
   ui: ReturnType<EngineInterface['ui']['resolve']>,
@@ -270,10 +291,17 @@ function headerRow(
 
   return (
     <Box key="header" flexDirection="row" justifyContent="space-between" gap={1}>
-      <Text bold wrap="truncate">
-        {heading(snap.repo)}
-      </Text>
-      <Box flexDirection="row" gap={1}>
+      <Box flexDirection="row" gap={1} flexShrink={1} minWidth={0}>
+        <Box flexShrink={0}>
+          <Text bold inverse color={ROLE.accent}>{` ${TITLE_BAR_LABEL} `}</Text>
+        </Box>
+        {snap.repo.kind === 'github' && (
+          <Text bold wrap="truncate">
+            {snap.repo.slug}
+          </Text>
+        )}
+      </Box>
+      <Box flexDirection="row" gap={1} flexShrink={0}>
         <Text dimColor>{statusText(snap, busy)}</Text>
         {placement === 'full' && <Text dimColor>Esc で戻る</Text>}
         <Button key="refresh" onPress={() => refresh($)}>
@@ -282,10 +310,6 @@ function headerRow(
       </Box>
     </Box>
   )
-}
-
-function heading(repo: CockpitRepo): string {
-  return repo.kind === 'github' ? repo.slug : 'Cockpit'
 }
 
 function statusText(snap: CockpitSnapshot, busy: boolean): string {
@@ -298,16 +322,16 @@ function statusText(snap: CockpitSnapshot, busy: boolean): string {
 function repoNotice(ui: ReturnType<EngineInterface['ui']['resolve']>, repo: CockpitRepo): RenderElement | null {
   const { Text } = ui
   if (repo.kind === 'none') return <Text dimColor>{NOT_REPO_TEXT}</Text>
-  if (repo.kind === 'error') return <Text color="error">{repo.message}</Text>
+  if (repo.kind === 'error') return <Text color={ROLE.fail}>{repo.message}</Text>
 
   return null
 }
 
 function ghNotice(ui: ReturnType<EngineInterface['ui']['resolve']>, gh: CockpitGh): RenderElement | null {
   const { Text } = ui
-  if (gh === 'unauthenticated') return <Text color="warning">{GH_LOGIN_TEXT}</Text>
-  if (gh === 'missing') return <Text color="warning">{GH_MISSING_TEXT}</Text>
-  if (gh === 'error') return <Text color="error">gh の状態を確認できませんでした</Text>
+  if (gh === 'unauthenticated') return <Text color={ROLE.attention}>{GH_LOGIN_TEXT}</Text>
+  if (gh === 'missing') return <Text color={ROLE.attention}>{GH_MISSING_TEXT}</Text>
+  if (gh === 'error') return <Text color={ROLE.fail}>gh の状態を確認できませんでした</Text>
 
   return null
 }

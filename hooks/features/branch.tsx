@@ -1,6 +1,7 @@
 // ブランチ（#2）：現在のブランチ名と、upstream との ahead/behind を 1 行で出す。
 import type { CockpitJson } from '../../types'
 import type { Feature } from '../core/feature'
+import { ROLE } from '../core/theme'
 
 export const DETACHED_TEXT = '(detached HEAD)'
 export const IN_SYNC_TEXT = '最新'
@@ -67,26 +68,26 @@ function isBranchInfo(data: CockpitJson | undefined): data is BranchInfo {
   return typeof data === 'object' && data !== null && !Array.isArray(data) && 'ahead' in data
 }
 
-type Status = { text: string; color?: 'warning' | 'success'; dim?: boolean }
+type Status = { text: string; color?: typeof ROLE.attention | typeof ROLE.ok; dim?: boolean }
 
 /** ブランチ名の右に出す短い状態。detached のときは出さない。 */
 export function branchStatus(info: BranchInfo): Status | null {
   if (info.branch === null) return null
   if (info.isUnborn) return { text: NO_COMMITS_TEXT, dim: true }
   if (info.upstream === null) return { text: NO_UPSTREAM_TEXT, dim: true }
-  if (info.isGone) return { text: GONE_TEXT, color: 'warning' }
+  if (info.isGone) return { text: GONE_TEXT, color: ROLE.attention }
 
   const arrows = [info.ahead > 0 ? `↑${info.ahead}` : '', info.behind > 0 ? `↓${info.behind}` : '']
     .filter(part => part.length > 0)
     .join(' ')
-  if (arrows.length === 0) return { text: IN_SYNC_TEXT, color: 'success' }
+  if (arrows.length === 0) return { text: IN_SYNC_TEXT, color: ROLE.ok }
 
-  return { text: arrows, color: 'warning' }
+  return { text: arrows, color: ROLE.attention }
 }
 
 export const branchFeature: Feature = {
   id: 'branch',
-  title: 'ブランチ',
+  title: 'BRANCH',
   scope: 'repo',
 
   async collect(ctx) {
@@ -117,7 +118,7 @@ export const branchFeature: Feature = {
       <Box flexDirection="row" gap={2}>
         <Box flexShrink={1}>
           {data.branch === null ? (
-            <Text color="warning" wrap="truncate">
+            <Text color={ROLE.attention} wrap="truncate">
               {DETACHED_TEXT}
             </Text>
           ) : (

@@ -19,6 +19,7 @@ import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
 import type { CockpitToolCall, Feature } from '../core/feature'
+import { ROLE } from '../core/theme'
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed'
 
@@ -43,7 +44,7 @@ export type TasksLocal = {
   shown: 'todos' | 'tasks'
 }
 
-export const TASKS_TITLE = '作業計画'
+export const TASKS_TITLE = 'PLAN'
 export const STATUS_ICON: Record<TaskStatus, string> = { pending: '☐', in_progress: '▶', completed: '☑' }
 export const PARTIAL_TEXT = '（記録の上限を超えた分は読めていません）'
 
@@ -319,7 +320,7 @@ function row(ui: ElementTable, item: TaskItem, key: string): RenderElement {
   }
   if (item.status === 'in_progress') {
     return (
-      <Text key={key} bold color="claude" wrap="truncate">
+      <Text key={key} bold color={ROLE.running} wrap="truncate">
         {text}
       </Text>
     )

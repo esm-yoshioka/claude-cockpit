@@ -13,6 +13,7 @@
 import type { CockpitJson } from '../../types'
 import type { Feature } from '../core/feature'
 import { formatElapsed } from '../core/format'
+import { ROLE } from '../core/theme'
 import { tickerLine } from '../view/ticker'
 
 export type TurnEndReason = 'answer' | 'aborted' | 'refusal' | 'error'
@@ -36,7 +37,7 @@ export type TurnLocal = {
   denied: number
 }
 
-export const TURN_TITLE = 'ターン'
+export const TURN_TITLE = 'TURN'
 /** 覚えておく編集ファイルのパスの数（超えたら「N 以上」と出す）。 */
 export const MAX_FILES = 200
 /** 覚えておくエージェント id の数。 */
@@ -52,7 +53,7 @@ export const REASON_LABEL: Record<TurnEndReason, string> = {
   refusal: '応答拒否',
   error: 'エラー',
 }
-const REASON_COLOR = { answer: 'success', aborted: 'warning', refusal: 'warning', error: 'error' } as const
+const REASON_COLOR = { answer: ROLE.ok, aborted: ROLE.attention, refusal: ROLE.attention, error: ROLE.fail } as const
 const REASON_ICON: Record<TurnEndReason, string> = { answer: '✓', aborted: '■', refusal: '✗', error: '✗' }
 
 // ---- reducer ----
@@ -170,7 +171,7 @@ export const turnFeature: Feature = {
     const turn = toLocal(local)
     // 最初のターンが始まるまではセクションごと出さない。
     if (turn === null) return null
-    const color = turn.reason === null ? 'warning' : REASON_COLOR[turn.reason]
+    const color = turn.reason === null ? ROLE.running : REASON_COLOR[turn.reason]
 
     return (
       <Box flexDirection="column">
@@ -187,7 +188,7 @@ export const turnFeature: Feature = {
             {statusLine(turn, view.now)}
           </Text>
         )}
-        <Text color={errorCount(turn) > 0 ? 'error' : undefined} wrap="truncate">
+        <Text color={errorCount(turn) > 0 ? ROLE.fail : undefined} wrap="truncate">
           {countsLine(turn)}
         </Text>
       </Box>

@@ -4,6 +4,8 @@
 // 描画のときにリポジトリのルートからの相対パスに直して git の行と突き合わせる。
 import type { CockpitJson, CockpitRepo } from '../../types'
 import type { CollectContext, Feature } from '../core/feature'
+import { ROLE } from '../core/theme'
+import type { RoleColor } from '../core/theme'
 
 export const MAX_FILES_PER_GROUP = 20
 export const STAGED_LABEL = 'ステージ済み（次のコミットに入る）'
@@ -254,18 +256,18 @@ function isFilesData(data: CockpitJson | undefined): data is FilesData & Cockpit
   )
 }
 
-export const STATUS_COLOR: Record<string, 'warning' | 'success' | 'error' | 'suggestion' | 'subtle'> = {
-  M: 'warning',
-  A: 'success',
-  D: 'error',
-  R: 'suggestion',
-  C: 'suggestion',
-  '??': 'subtle',
+export const STATUS_COLOR: Record<string, RoleColor> = {
+  M: ROLE.attention,
+  A: ROLE.ok,
+  D: ROLE.fail,
+  R: ROLE.info,
+  C: ROLE.info,
+  '??': ROLE.subtle,
 }
 
 export const filesFeature: Feature = {
   id: 'files',
-  title: '変更ファイル',
+  title: 'FILES',
   scope: 'repo',
   collect,
   reduce,
@@ -290,11 +292,11 @@ export const filesFeature: Feature = {
           {shown.map(entry => (
             <Box key={`${key}:${entry.path}`} flexDirection="row" gap={1}>
               <Box flexShrink={0} width={2}>
-                <Text color={STATUS_COLOR[entry.status] ?? 'error'}>{entry.status}</Text>
+                <Text color={STATUS_COLOR[entry.status] ?? ROLE.fail}>{entry.status}</Text>
               </Box>
               {hasMark && (
                 <Box flexShrink={0} width={1}>
-                  {isEdited(entry) && <Text color="claude">{EDIT_MARK}</Text>}
+                  {isEdited(entry) && <Text color={ROLE.accent}>{EDIT_MARK}</Text>}
                 </Box>
               )}
               <Box flexGrow={1} flexShrink={1} minWidth={0}>
@@ -307,12 +309,12 @@ export const filesFeature: Feature = {
               )}
               {entry.added !== null && (
                 <Box flexShrink={0}>
-                  <Text color="success">{`+${entry.added}`}</Text>
+                  <Text color={ROLE.ok}>{`+${entry.added}`}</Text>
                 </Box>
               )}
               {entry.deleted !== null && (
                 <Box flexShrink={0}>
-                  <Text color="error">{`-${entry.deleted}`}</Text>
+                  <Text color={ROLE.fail}>{`-${entry.deleted}`}</Text>
                 </Box>
               )}
             </Box>
@@ -328,7 +330,7 @@ export const filesFeature: Feature = {
         {group('unstaged', UNSTAGED_LABEL, data.unstaged)}
         {hasMark && (
           <Box flexDirection="row" gap={1}>
-            <Text color="claude">{EDIT_MARK}</Text>
+            <Text color={ROLE.accent}>{EDIT_MARK}</Text>
             <Text dimColor wrap="truncate">
               {EDIT_MARK_LEGEND}
             </Text>

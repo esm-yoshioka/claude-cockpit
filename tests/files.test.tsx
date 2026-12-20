@@ -34,7 +34,7 @@ test('ステージ済みと未ステージ／未追跡に分け、増減行数�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('変更ファイル')
+    expect(shown).toContain('FILES')
     expect(shown).toContain(STAGED_LABEL)
     expect(shown).toContain(UNSTAGED_LABEL)
     expect(shown).toContain('old.txt → new.txt')
@@ -54,7 +54,7 @@ test('変更がなければセクションを出さない', async ($, on) => {
   await open($)
 
   for (const surface of SURFACES) {
-    expect(await texts(surface, $)).not.toContain('変更ファイル')
+    expect(await texts(surface, $)).not.toContain('FILES')
   }
 })
 
@@ -74,7 +74,7 @@ test('git status が失敗したらこのセクションだけにエラーを出
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('変更ファイル')
+    expect(shown).toContain('FILES')
     expect(shown).toContain('fatal: index file corrupt')
     expect(shown).toContain('octo/hello')
   }

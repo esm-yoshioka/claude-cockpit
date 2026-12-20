@@ -6,6 +6,8 @@ import type { ElementTable, RenderElement, SessionUsage } from 'claude-code'
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature, ViewContext } from '../core/feature'
 import { formatDateTime } from '../core/format'
+import { ROLE } from '../core/theme'
+import type { RoleColor } from '../core/theme'
 import { textWidth } from '../core/wrap'
 
 /** 利用制限 1 つ分。resetsAt は epoch ms（不明なら null）。 */
@@ -119,9 +121,9 @@ export function gaugeBar(percent: number, width: number): string {
   return '■'.repeat(filled) + '□'.repeat(width - filled)
 }
 
-function gaugeColor(percent: number): 'error' | 'warning' | undefined {
-  if (percent >= 90) return 'error'
-  if (percent >= 70) return 'warning'
+function gaugeColor(percent: number): RoleColor | undefined {
+  if (percent >= 90) return ROLE.fail
+  if (percent >= 70) return ROLE.attention
 
   return undefined
 }
@@ -231,7 +233,7 @@ function renderSession(ui: ElementTable, data: SessionData | null, view: ViewCon
   if (effort !== null) parts.push(<Text key="effort">{`effort ${effort}`}</Text>)
   if (mode !== null) {
     parts.push(
-      <Text key="mode" color={mode === 'bypassPermissions' ? 'warning' : undefined}>{`mode ${modeLabel(mode)}`}</Text>,
+      <Text key="mode" color={mode === 'bypassPermissions' ? ROLE.attention : undefined}>{`mode ${modeLabel(mode)}`}</Text>,
     )
   }
   if (parts.length > 0) {
@@ -265,7 +267,7 @@ function renderSession(ui: ElementTable, data: SessionData | null, view: ViewCon
 
 export const sessionFeature: Feature = {
   id: 'session',
-  title: 'セッション',
+  title: 'SESSION',
   scope: 'session',
   collect,
 

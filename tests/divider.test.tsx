@@ -10,6 +10,7 @@ import {
   FLOW_MARK_STYLE,
   FLOW_SPACING,
   flowLine,
+  flowPrefix,
   flowSegments,
   stillFrame,
   tickerText,
@@ -20,7 +21,8 @@ import { isMotionOn, isWorking } from '../hooks/view/divider'
 import { cockpit, engine, GITHUB, PANE } from './helpers'
 import type { TestEngine } from './helpers'
 
-const STILL = /^─+$/
+/** 止まった見出しの行（「━━ STATUS ━━━━」）。 */
+const STILL = /^━━ (STATUS|WORK|CODE) ━+$/
 
 function setup(on: On) {
   const base = engine(on, GITHUB)
@@ -39,11 +41,14 @@ function complete(turnId: string) {
   return { answer: 'できました', durationMs: 1000, isAborted: false, reason: 'answer', turnId } as const
 }
 
-/** ペインの区切り線：部品（Client）の key と、止まった線の Text。 */
+/** ペインの見出しの行：部品（Client）の key と、止まった線（見た目ごとに Text を並べた Box）の文字列。 */
 async function dividers($: TestEngine, columns = 100, surface: 'terminal' | 'desktop' = 'terminal') {
   const ui = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns: columns } })
   const clients = (await ui.findAll({ type: 'Client' })).map(node => node.key ?? '').filter(key => key.startsWith('tick:divider-'))
-  const still = (await ui.findAll({ type: 'Text' })).map(node => node.text).filter(text => STILL.test(text))
+  const still = (await ui.findAll({ type: 'Box' }))
+    .filter(node => (node.key ?? '').startsWith('tick:divider-'))
+    .map(node => node.text)
+    .filter(text => STILL.test(text))
 
   return { ui, clients, still }
 }
@@ -76,6 +81,32 @@ test('線は薄く、彗星は濃い色で描き分ける', () => {
   ])
 })
 
+test('見出しの行：頭に「━━ 名前 」を置き、彗星は見出しに重ねず、見出しの無い線と同じ桁で流れる', () => {
+  expect(flowPrefix('WORK')).toBe('━━ WORK ')
+  expect(flowPrefix()).toBe('')
+  expect(flowLine(20, null, 'WORK')).toBe(`━━ WORK ${FLOW_LINE.repeat(12)}`)
+  const plain = flowLine(60, FLOW_INTERVAL_MS * 5)
+  const labeled = flowLine(60, FLOW_INTERVAL_MS * 5, 'CODE')
+  expect(labeled).toHaveLength(60)
+  expect(labeled.startsWith('━━ CODE ')).toBe(true)
+  // 見出しの後ろは、見出しの無い線と同じ（頭の 5 桁目の彗星は見出しに隠れる）
+  expect(labeled.slice(8)).toBe(plain.slice(8))
+  expect(labeled.slice(0, 8)).not.toContain(HEAD)
+  // 幅より見出しが長ければ切る
+  expect(flowLine(4, null, 'STATUS')).toBe('━━ S')
+})
+
+test('見出しの行の見た目：色を指定すると、線は薄く、見出しと彗星は太字でその色', () => {
+  expect(flowSegments(14, null, 'WORK', 'planMode')).toEqual([
+    { text: '━━ ', style: { color: 'planMode', dimColor: true } },
+    { text: 'WORK', style: { color: 'planMode', bold: true } },
+    { text: ` ${FLOW_LINE.repeat(6)}`, style: { color: 'planMode', dimColor: true } },
+  ])
+  expect(flowSegments(16, FLOW_INTERVAL_MS * 10, 'WORK', 'planMode').filter(segment => segment.text === FLOW_MARK)).toEqual([
+    { text: FLOW_MARK, style: { color: 'planMode', bold: true } },
+  ])
+})
+
 test('止まった表示（描画したときの値）と、動きを減らす設定の面では止まった線', () => {
   const spec = { kind: 'flow', running: true } as const
   expect(tickerText(spec, stillFrame(5_000, 20))).toBe(FLOW_LINE.repeat(20))
@@ -98,20 +129,20 @@ test('作業中：メインのターンが実行中か、実行中のサブエ�
   expect(isWorking({ agents: { agents: [{ status: 'failed' }] } })).toBe(false)
 })
 
-test('まとまり（今の状況・作業の中身・コード）の間に 1 本ずつ。作業中でなければ止まった線', async ($, on) => {
+test('まとまり（今の状況・作業の中身・コード）の頭に 1 本ずつ見出しの行。作業中でなければ止まった線', async ($, on) => {
   setup(on)
   await start($)
-  // まだターンが無い：作業の中身（ログ）が無いので、今の状況とコードの間の 1 本だけ
+  // まだターンが無い：作業の中身（ログ）が無いので、今の状況とコードの 2 本だけ
   const idle = await dividers($)
   expect(idle.clients).toEqual([])
-  expect(idle.still).toHaveLength(1)
+  expect(idle.still.map(text => text.split(' ')[1])).toEqual(['STATUS', 'CODE'])
   await idle.ui.unmount()
 
   await $.turn.start({ turnId: 't1', text: 'やって' })
   await $.turn.complete(complete('t1'))
   const done = await dividers($)
   expect(done.clients).toEqual([])
-  expect(done.still).toHaveLength(2)
+  expect(done.still.map(text => text.split(' ')[1])).toEqual(['STATUS', 'WORK', 'CODE'])
   expect(done.still[0]).toHaveLength(100)
   await done.ui.unmount()
 })
@@ -123,7 +154,7 @@ test('作業中は部品で線を流し、ペインを描き直さずに線だ�
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const { ui, clients, still } = await dividers($, 100, surface)
-    expect(clients).toHaveLength(2)
+    expect(clients).toHaveLength(3)
     expect(still).toEqual([])
     const key = clients[0]!
     const line = async () => (await ui.findAll({ type: 'Text', in: key })).map(node => node.text).join('')
@@ -145,7 +176,7 @@ test('設定 motion をオフにすると、作業中でも止まった線', { o
   await $.turn.start({ turnId: 't1', text: 'やって' })
   const { ui, clients, still } = await dividers($)
   expect(clients).toEqual([])
-  expect(still).toHaveLength(2)
+  expect(still).toHaveLength(3)
   await ui.unmount()
 })
 

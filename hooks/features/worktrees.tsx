@@ -11,13 +11,15 @@ import type { ElementTable, RenderElement } from 'claude-code'
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature } from '../core/feature'
 import { formatDateTime } from '../core/format'
+import { ROLE } from '../core/theme'
+import type { RoleColor } from '../core/theme'
 import { shortModel, STATUS_LABEL } from './agents'
 import type { AgentStatus } from './agents'
 import { LOG_FORMAT, parseCommitLog, resolveBase, UNPUSHED_MARK } from './commits'
 import { buildFiles, displayPath, parseNumstat, parseStatus, STAGED_LABEL, STATUS_COLOR, UNSTAGED_LABEL } from './files'
 import type { FileEntry } from './files'
 
-export const WORKTREES_TITLE = 'ワークツリー'
+export const WORKTREES_TITLE = 'WORKTREES'
 /** 詳しく調べるワークツリーの数（超えた分は「他 N 件」。このセッションのものとメインは必ず含める）。 */
 export const MAX_WORKTREES = 10
 /** 同時に調べるワークツリーの数（1 つにつき git を 5〜6 回実行する）。 */
@@ -371,7 +373,7 @@ const reduce: Feature['reduce'] = {
 
 type Ui = ElementTable
 
-const STATUS_COLOR_OF_AGENT = { running: 'warning', done: 'success', failed: 'error' } as const
+const STATUS_COLOR_OF_AGENT = { running: ROLE.running, done: ROLE.ok, failed: ROLE.fail } as const
 
 export function branchLabel(row: Pick<WorktreeRow, 'branch' | 'head' | 'detached'>): string {
   if (row.branch !== null) return row.branch
@@ -411,7 +413,7 @@ function agentsAt(agents: WorktreeAgent[], path: string): WorktreeAgent[] {
   return [...matched].reverse().sort((a, b) => order(a) - order(b))
 }
 
-function tag(ui: Ui, key: string, text: string, color?: 'claude' | 'warning' | 'error' | 'suggestion'): RenderElement {
+function tag(ui: Ui, key: string, text: string, color?: RoleColor): RenderElement {
   const { Box, Text } = ui
 
   return (
@@ -432,23 +434,23 @@ function row(ui: Ui, item: WorktreeRow, agents: WorktreeAgent[], isSelected: boo
       <Box flexDirection="column">
         <Box flexDirection="row" gap={1}>
           <Box flexShrink={0}>
-            <Text color={item.isCurrent ? 'claude' : undefined} dimColor={!item.isCurrent}>
+            <Text color={item.isCurrent ? ROLE.accent : undefined} dimColor={!item.isCurrent}>
               {item.isCurrent ? '●' : '○'}
             </Text>
           </Box>
           <Box flexGrow={1} flexShrink={1} minWidth={0}>
-            <Text bold={isSelected} color={isSelected ? 'claude' : undefined} wrap="truncate">
+            <Text bold={isSelected} color={isSelected ? ROLE.accent : undefined} wrap="truncate">
               {branchLabel(item)}
             </Text>
           </Box>
           {item.isMain && tag(ui, 'main', MAIN_TAG)}
-          {item.isCurrent && tag(ui, 'current', CURRENT_TAG, 'claude')}
-          {item.locked !== null && tag(ui, 'locked', 'locked', 'warning')}
-          {item.prunable !== null && tag(ui, 'prunable', 'prunable', 'error')}
+          {item.isCurrent && tag(ui, 'current', CURRENT_TAG, ROLE.accent)}
+          {item.locked !== null && tag(ui, 'locked', 'locked', ROLE.attention)}
+          {item.prunable !== null && tag(ui, 'prunable', 'prunable', ROLE.fail)}
         </Box>
         <Box flexDirection="column" paddingLeft={2}>
           {item.error !== null ? (
-            <Text color="error" wrap="truncate">
+            <Text color={ROLE.fail} wrap="truncate">
               {item.error}
             </Text>
           ) : stats.length > 0 ? (
@@ -474,7 +476,7 @@ function fileLine(ui: Ui, key: string, entry: FileEntry): RenderElement {
   return (
     <Box key={key} flexDirection="row" gap={1}>
       <Box flexShrink={0} width={2}>
-        <Text color={STATUS_COLOR[entry.status] ?? 'error'}>{entry.status}</Text>
+        <Text color={STATUS_COLOR[entry.status] ?? ROLE.fail}>{entry.status}</Text>
       </Box>
       <Box flexGrow={1} flexShrink={1} minWidth={0}>
         <Text wrap="truncate-middle">{displayPath(entry)}</Text>
@@ -486,12 +488,12 @@ function fileLine(ui: Ui, key: string, entry: FileEntry): RenderElement {
       )}
       {entry.added !== null && (
         <Box flexShrink={0}>
-          <Text color="success">{`+${entry.added}`}</Text>
+          <Text color={ROLE.ok}>{`+${entry.added}`}</Text>
         </Box>
       )}
       {entry.deleted !== null && (
         <Box flexShrink={0}>
-          <Text color="error">{`-${entry.deleted}`}</Text>
+          <Text color={ROLE.fail}>{`-${entry.deleted}`}</Text>
         </Box>
       )}
     </Box>
@@ -513,7 +515,7 @@ function detail(ui: Ui, item: WorktreeRow, base: string | null, agents: Worktree
     )
 
   return (
-    <Box flexDirection="column" borderStyle="single" borderColor="claude" paddingX={1}>
+    <Box flexDirection="column" borderStyle="single" borderColor={ROLE.accent} paddingX={1}>
       <Box flexDirection="row" justifyContent="space-between" gap={1}>
         <Box flexShrink={1} minWidth={0}>
           <Text bold wrap="truncate">
@@ -528,10 +530,10 @@ function detail(ui: Ui, item: WorktreeRow, base: string | null, agents: Worktree
         {item.path}
       </Text>
       {item.locked !== null && (
-        <Text color="warning" wrap="truncate">{`locked${item.locked ? `: ${item.locked}` : ''}`}</Text>
+        <Text color={ROLE.attention} wrap="truncate">{`locked${item.locked ? `: ${item.locked}` : ''}`}</Text>
       )}
       {item.prunable !== null && (
-        <Text color="error" wrap="truncate">{`prunable${item.prunable ? `: ${item.prunable}` : ''}`}</Text>
+        <Text color={ROLE.fail} wrap="truncate">{`prunable${item.prunable ? `: ${item.prunable}` : ''}`}</Text>
       )}
       {agents.map(agent => (
         <Text key={`detail-agent:${agent.id}`} color={STATUS_COLOR_OF_AGENT[agent.status]} wrap="truncate">
@@ -539,7 +541,7 @@ function detail(ui: Ui, item: WorktreeRow, base: string | null, agents: Worktree
         </Text>
       ))}
       {item.error !== null ? (
-        <Text color="error" wrap="wrap">
+        <Text color={ROLE.fail} wrap="wrap">
           {item.error}
         </Text>
       ) : item.changes === null ? (
@@ -563,7 +565,7 @@ function detail(ui: Ui, item: WorktreeRow, base: string | null, agents: Worktree
             {item.commits.map(commit => (
               <Box key={`commit:${commit.hash}`} flexDirection="row" gap={1}>
                 <Box flexShrink={0}>
-                  <Text color="warning">{commit.isUnpushed ? UNPUSHED_MARK : ' '}</Text>
+                  <Text color={ROLE.attention}>{commit.isUnpushed ? UNPUSHED_MARK : ' '}</Text>
                 </Box>
                 <Box flexShrink={0}>
                   <Text dimColor>{commit.hash}</Text>

@@ -80,7 +80,7 @@ test('タイトル・状態・ラベル・担当者・本文・チェック項�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('対応中の issue')
+    expect(shown).toContain('ISSUE')
     expect(shown).toContain('#12 ログイン画面を直す')
     expect(shown).toContain('オープン')
     expect(shown).toContain('ラベル: bug, ui')
@@ -217,7 +217,7 @@ test('gh 未ログインなら番号だけ出し、gh issue view は呼ばない
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
     expect(shown).toContain('gh auth login が必要')
-    expect(shown).toContain('対応中の issue')
+    expect(shown).toContain('ISSUE')
     expect(shown).toContain('#12')
     expect(shown).not.toContain('#12 ログイン画面を直す')
     expect(shown.some(text => text.includes('完了'))).toBe(false)
@@ -256,7 +256,7 @@ test('gh がそれ以外で失敗したら、番号は残し、このセクシ�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('対応中の issue')
+    expect(shown).toContain('ISSUE')
     expect(shown).toContain('#12')
     expect(shown).toContain('HTTP 502: Bad Gateway (https://api.github.com/graphql)')
     expect(shown).not.toContain(NOT_FOUND_TEXT)

@@ -15,6 +15,8 @@ import type { Color, ElementTable, RenderElement } from 'claude-code'
 import type { CockpitFeatureState, CockpitJson, CockpitSnapshot } from '../../types'
 import { INLINE_ROWS } from '../core/pane'
 import type { SessionLive } from '../core/state'
+import { ROLE, severest } from '../core/theme'
+import type { RoleColor } from '../core/theme'
 import type { AgentRecord } from '../features/agents'
 import { branchStatus, DETACHED_TEXT } from '../features/branch'
 import type { BranchInfo } from '../features/branch'
@@ -78,27 +80,27 @@ const SEP = ' · '
 /** 「feat/25-inline ↑1 · PR #12 open 承認済み · CI: 成功 5 / 失敗 1」。 */
 export function branchLine(snapshot: CockpitSnapshot, enabled: ReadonlySet<string>): SummaryLine | null {
   const parts: string[] = []
-  let color: Color | undefined
+  let color: RoleColor | undefined
 
-  const raise = (next: 'warning' | 'error') => {
-    if (color !== 'error') color = next
+  const raise = (next: RoleColor) => {
+    color = severest(color, next)
   }
 
   const branch = enabled.has('branch') ? collected(snapshot, 'branch') : undefined
   if (branch && 'error' in branch) {
     parts.push('ブランチを取得できませんでした')
-    raise('error')
+    raise(ROLE.fail)
   } else if (branch && isRecord(branch.data) && 'ahead' in branch.data) {
     const info = branch.data as unknown as BranchInfo
     const status = branchStatus(info)
     parts.push(info.branch === null ? DETACHED_TEXT : status ? `${info.branch} ${status.text}` : info.branch)
-    if (info.branch === null || status?.color === 'warning') raise('warning')
+    if (info.branch === null || status?.color === ROLE.attention) raise(ROLE.attention)
   }
 
   const pr = enabled.has('pr') ? collected(snapshot, 'pr') : undefined
   if (pr && 'error' in pr) {
     parts.push('PR を取得できませんでした')
-    raise('error')
+    raise(ROLE.fail)
   } else if (pr && isRecord(pr.data)) {
     const data = pr.data as unknown as PrData
     if (data.kind === 'none') {
@@ -108,8 +110,8 @@ export function branchLine(snapshot: CockpitSnapshot, enabled: ReadonlySet<strin
       parts.push(`PR #${data.number} ${data.state}${review ? ` ${review}` : ''}`)
       const ci = ciSummary(data.checks)
       if (ci !== null) parts.push(ci)
-      if (data.checks.failure > 0 || data.review === 'CHANGES_REQUESTED') raise('error')
-      else if (data.checks.pending > 0) raise('warning')
+      if (data.checks.failure > 0 || data.review === 'CHANGES_REQUESTED') raise(ROLE.fail)
+      else if (data.checks.pending > 0) raise(ROLE.running)
     }
   }
 
@@ -126,9 +128,9 @@ const REVIEW_LABEL: Record<string, string> = {
 const LIMIT_WARNING = 70
 const LIMIT_ERROR = 90
 
-function levelColor(percent: number): 'warning' | 'error' | undefined {
-  if (percent >= LIMIT_ERROR) return 'error'
-  if (percent >= LIMIT_WARNING) return 'warning'
+function levelColor(percent: number): RoleColor | undefined {
+  if (percent >= LIMIT_ERROR) return ROLE.fail
+  if (percent >= LIMIT_WARNING) return ROLE.attention
 
   return undefined
 }
@@ -137,7 +139,7 @@ function levelColor(percent: number): 'warning' | 'error' | undefined {
 export function sessionLine(snapshot: CockpitSnapshot, live: SessionLive, enabled: ReadonlySet<string>): SummaryLine | null {
   if (!enabled.has('session')) return null
   const result = collected(snapshot, 'session')
-  if (result && 'error' in result) return { key: 'session', text: 'セッションを取得できませんでした', color: 'error' }
+  if (result && 'error' in result) return { key: 'session', text: 'セッションを取得できませんでした', color: ROLE.fail }
   const data = result && isRecord(result.data) && 'perModel' in result.data ? (result.data as unknown as SessionData) : null
 
   const head: string[] = []
@@ -147,9 +149,9 @@ export function sessionLine(snapshot: CockpitSnapshot, live: SessionLive, enable
   if (live.mode !== null) head.push(`mode ${modeLabel(live.mode)}`)
 
   const parts: string[] = head.length > 0 ? [head.join(' / ')] : []
-  let color: Color | undefined = live.mode === 'bypassPermissions' ? 'warning' : undefined
-  const raise = (next: 'warning' | 'error' | undefined) => {
-    if (next === 'error' || (next === 'warning' && color !== 'error')) color = next
+  let color: RoleColor | undefined = live.mode === 'bypassPermissions' ? ROLE.attention : undefined
+  const raise = (next: RoleColor | undefined) => {
+    color = severest(color, next)
   }
 
   const context = data?.context
@@ -171,14 +173,14 @@ function turnOf(value: CockpitJson | undefined): TurnLocal | null {
   return isRecord(value) && typeof value.turnId === 'string' ? (value as unknown as TurnLocal) : null
 }
 
-const TURN_COLOR = { answer: 'success', aborted: 'warning', refusal: 'warning', error: 'error' } as const
+const TURN_COLOR = { answer: ROLE.ok, aborted: ROLE.attention, refusal: ROLE.attention, error: ROLE.fail } as const
 
 /** 「ターン ● 実行中 · 1分2秒 · エージェント 2 · 編集 3 · エラー 0」。最初のターンまでは出さない。 */
 export function turnLine(featureState: CockpitFeatureState, now: number, enabled: ReadonlySet<string>): SummaryLine | null {
   if (!enabled.has('turn')) return null
   const turn = turnOf(featureState.turn)
   if (turn === null) return null
-  const color = errorCount(turn) > 0 ? 'error' : turn.reason === null ? 'warning' : TURN_COLOR[turn.reason]
+  const color = errorCount(turn) > 0 ? ROLE.fail : turn.reason === null ? ROLE.running : TURN_COLOR[turn.reason]
 
   return { key: 'turn', text: `ターン ${statusLine(turn, now)}${SEP}${countsLine(turn)}`, color }
 }
@@ -196,7 +198,7 @@ export function permissionsLine(featureState: CockpitFeatureState, enabled: Read
   const parts = [`承認待ち ${pending} 件 / 拒否 ${state.denied} 件`]
   if (last) parts.push(`直近の拒否: ${last.tool}${last.summary ? ` ${last.summary}` : ''}`)
 
-  return { key: 'permissions', text: parts.join(SEP), color: pending > 0 ? 'warning' : undefined }
+  return { key: 'permissions', text: parts.join(SEP), color: pending > 0 ? ROLE.attention : undefined }
 }
 
 /** 「エージェント実行中 2: Explore 調査 · general-purpose 実装」。実行中のものが無ければ出さない。 */
@@ -216,7 +218,7 @@ export function issueLine(snapshot: CockpitSnapshot, enabled: ReadonlySet<string
   if (!enabled.has('issue')) return null
   const result = collected(snapshot, 'issue')
   if (!result) return null
-  if ('error' in result) return { key: 'issue', text: 'issue を取得できませんでした', color: 'error' }
+  if ('error' in result) return { key: 'issue', text: 'issue を取得できませんでした', color: ROLE.fail }
   const data = result.data
   if (!isRecord(data) || typeof data.number !== 'number') return null
   const head = `#${data.number}`
@@ -230,9 +232,9 @@ export function issueLine(snapshot: CockpitSnapshot, enabled: ReadonlySet<string
       return { key: 'issue', text: `${head} ${String(data.title)}${progress}` }
     }
     case 'not-found':
-      return { key: 'issue', text: `${head} が見つかりません`, color: 'warning' }
+      return { key: 'issue', text: `${head} が見つかりません`, color: ROLE.attention }
     case 'error':
-      return { key: 'issue', text: `${head} ${String(data.error)}`, color: 'error' }
+      return { key: 'issue', text: `${head} ${String(data.error)}`, color: ROLE.fail }
     default:
       return { key: 'issue', text: head }
   }

@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { FEATURES } from '../hooks/features'
 import { dockColumns } from '../hooks/core/pane'
-import { tabKey } from '../hooks/view/pane'
+import { tabKey, TITLE_BAR_LABEL } from '../hooks/view/pane'
 import { canPair, MIN_COLUMN_WIDTH, pairWidth, pairWidths, pickTab, ROWS, rowsFor, TABS, tabsFor } from '../hooks/view/layout'
 import { cockpit, engine, GITHUB, PANE } from './helpers'
 import type { TestEngine } from './helpers'
@@ -32,11 +32,14 @@ async function mount($: TestEngine, surface: 'terminal' | 'desktop', columns: nu
 
 async function shown($: TestEngine, surface: 'terminal' | 'desktop', columns: number) {
   const ui = await mount($, surface, columns)
-  const texts = (await ui.findAll({ type: 'Text' })).map(node => node.text)
+  const textNodes = await ui.findAll({ type: 'Text' })
+  const texts = textNodes.map(node => node.text)
   const nodes = await ui.findAll({ type: 'Button' })
   await ui.unmount()
+  // 選んでいるタブは反転した Text（#31）。
+  const selectedTab = textNodes.find(node => node.props.inverse === true && node.text.trim() !== TITLE_BAR_LABEL)?.text.trim()
 
-  return { texts, buttons: nodes.map(node => node.key), labels: nodes.map(node => node.text) }
+  return { texts, buttons: nodes.map(node => node.key), selectedTab }
 }
 
 /** 見出しが出てくる順に、セクションの id を並べる。 */
@@ -72,18 +75,18 @@ test('Desktop は狭くてもタブにしない', async ($, on) => {
 test('40 桁未満のターミナル：タブで切り替える（最初は概要）', async ($, on) => {
   engine(on, WORLD)
   await start($)
-  let { texts, buttons, labels } = await shown($, 'terminal', 30)
+  let { texts, buttons, selectedTab } = await shown($, 'terminal', 30)
   expect(buttons).toContain(tabKey('overview'))
   expect(buttons).toContain(tabKey('code'))
-  expect(labels).toContain('[概要]')
+  expect(selectedTab).toBe('概要')
   expect(texts).toContain(title('branch'))
   expect(texts).not.toContain(title('files'))
 
   const ui = await mount($, 'terminal', 30)
   await ui.press({ key: tabKey('code') })
   await ui.unmount()
-  ;({ texts, labels } = await shown($, 'terminal', 30))
-  expect(labels).toContain('[ファイル・コミット]')
+  ;({ texts, selectedTab } = await shown($, 'terminal', 30))
+  expect(selectedTab).toBe('ファイル・コミット')
   expect(texts).toContain(title('files'))
   expect(texts).toContain(title('commits'))
   expect(texts).not.toContain(title('branch'))

@@ -14,6 +14,7 @@ import type { ElementTable, RenderElement } from 'claude-code'
 import type { CockpitJson } from '../../types'
 import type { Feature } from '../core/feature'
 import { maskJson, maskSecrets } from '../core/mask'
+import { ROLE } from '../core/theme'
 import { summarizeToolInput } from './agents'
 
 /** 拒否したもの：check は権限チェックの判定（設定のルール・モード・フック）、person は人が承認しなかったもの。 */
@@ -54,7 +55,7 @@ export type PermissionsLocal = {
   deniedIds: string[]
 }
 
-export const PERMISSIONS_TITLE = '権限チェック'
+export const PERMISSIONS_TITLE = 'PERMS'
 /** 表示する直近の拒否の数。 */
 export const RECENT_DENIALS = 5
 /** 覚えておく承認待ちの数（超えたら古いものから捨てる。普通は 1〜数件）。 */
@@ -200,7 +201,7 @@ function denialRow(ui: ElementTable, record: DenialRecord, index: number): Rende
     <Box key={`denial-${index}`} flexDirection="column">
       <Box flexDirection="row" gap={2}>
         <Box flexShrink={0}>
-          <Text color="error">{`✗ ${record.tool}`}</Text>
+          <Text color={ROLE.fail}>{`✗ ${record.tool}`}</Text>
         </Box>
         <Box flexGrow={1} flexShrink={1} minWidth={0}>
           <Text wrap="truncate">{record.summary || '（内容なし）'}</Text>
@@ -226,7 +227,7 @@ export const permissionsFeature: Feature = {
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
-          <Text color={pending > 0 ? 'warning' : undefined} bold={pending > 0}>{`承認待ち ${pending} 件`}</Text>
+          <Text color={pending > 0 ? ROLE.attention : undefined} bold={pending > 0}>{`承認待ち ${pending} 件`}</Text>
           <Text>{` / 拒否 ${state.denied} 件`}</Text>
         </Box>
         {state.recent.length > 0 && <Text dimColor>{`直近の拒否（${RECENT_DENIALS} 件まで、新しい順）`}</Text>}
