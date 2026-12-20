@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "ブランチ・変更ファイル・PR/CI・対応中 issue とセッション状況を 1 つのペインにまとめて表示する",
   "author": {
     "name": "esm-yoshioka"
