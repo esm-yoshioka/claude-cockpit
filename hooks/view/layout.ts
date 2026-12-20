@@ -10,7 +10,7 @@ export type LayoutRow =
 
 export const ROWS: readonly LayoutRow[] = [
   // 今の状況
-  { kind: 'pair', left: ['session'], right: ['branch', 'pr', 'permissions'] },
+  { kind: 'pair', left: ['session', 'branch'], right: ['pr', 'permissions'] },
   { kind: 'pair', left: ['turn'], right: ['checks'] },
   // 作業の中身
   { kind: 'full', ids: ['tasks'] },
@@ -63,8 +63,8 @@ export function pairWidth(columns: number): number {
 }
 
 /**
- * 2 列にしたときの左が取る割合。右（ブランチ・PR・権限チェック、テスト・ビルド、コミット）は短いので狭くし、
- * 左（セッションのゲージなど）に幅を回す。右の列の位置を段で揃えるため、2 列の段はすべて同じ割合にする（#30）。
+ * 2 列にしたときの左が取る割合。右（PR・権限チェック、テスト・ビルド、コミット）は短いので狭くし、
+ * 左（セッションのゲージ・ブランチなど）に幅を回す。右の列の位置を段で揃えるため、2 列の段はすべて同じ割合にする（#30）。
  */
 export const PAIR_LEFT_SHARE = 0.6
 
