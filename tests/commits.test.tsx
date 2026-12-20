@@ -41,7 +41,7 @@ test('新しい順に並べ、未 push のものに印を付ける', async ($, o
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('このブランチのコミット')
+    expect(shown).toContain('COMMITS')
     expect(shown).toContain('origin/main から 3 件（未 push 2）')
     expect(shown).toContain('abc1')
     expect(shown).toContain('変更 1')
@@ -79,7 +79,7 @@ test('範囲が空ならセクションごと出さない', async ($, on) => {
   await open($)
 
   for (const surface of SURFACES) {
-    expect(await texts(surface, $)).not.toContain('このブランチのコミット')
+    expect(await texts(surface, $)).not.toContain('COMMITS')
   }
 })
 
@@ -99,7 +99,7 @@ test('分岐元が分からなければ、このセクションだけにエラ�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('このブランチのコミット')
+    expect(shown).toContain('COMMITS')
     expect(shown).toContain(BASE_UNKNOWN_ERROR)
     expect(shown).toContain('octo/hello')
   }

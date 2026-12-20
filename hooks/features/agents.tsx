@@ -16,6 +16,7 @@ import type { CockpitJson } from '../../types'
 import type { Feature, ViewContext } from '../core/feature'
 import { maskSecrets } from '../core/mask'
 import type { ElapsedTicker } from '../core/ticker'
+import { ROLE } from '../core/theme'
 import { tickerLine } from '../view/ticker'
 
 export type AgentStatus = 'running' | 'done' | 'failed'
@@ -57,11 +58,13 @@ export type AgentsLocal = {
   turnStartedAt?: number | null
 }
 
-export const AGENTS_TITLE = 'サブエージェント'
+export const AGENTS_TITLE = 'AGENTS'
 export const STATUS_LABEL: Record<AgentStatus, string> = { running: '実行中', done: '完了', failed: '失敗' }
 export const DEFAULT_MODEL_LABEL = '既定のモデル'
 const STATUS_ICON: Record<AgentStatus, string> = { running: '●', done: '✓', failed: '✗' }
-const STATUS_COLOR = { running: 'warning', done: 'success', failed: 'error' } as const
+/** 選んでいるカードの印。 */
+export const SELECTED_MARK = '▸'
+const STATUS_COLOR = { running: ROLE.running, done: ROLE.ok, failed: ROLE.fail } as const
 const END_REASON_LABEL: Record<string, string> = { aborted: '中断', refusal: '拒否', error: 'API エラー' }
 
 /** 覚えておくエージェントの数（超えたら終わったものから古い順に捨てる）。 */
@@ -333,13 +336,21 @@ function card(
       width={width}
       flexShrink={0}
       flexDirection="column"
-      borderStyle="round"
-      borderColor={isSelected ? 'claude' : STATUS_COLOR[agent.status]}
+      // 選んでいるカードは太い枠と ▸ の印でも分かるようにする（色だけに頼らない、#31）。
+      borderStyle={isSelected ? 'bold' : 'round'}
+      borderColor={isSelected ? ROLE.accent : STATUS_COLOR[agent.status]}
       paddingX={1}
     >
       <Button key={cardKey(agent.id)} plain onPress={() => select(agent.id)}>
         <Box flexDirection="column" flexGrow={1}>
           <Box flexDirection="row" gap={1}>
+            {isSelected && (
+              <Box flexShrink={0}>
+                <Text bold color={ROLE.accent}>
+                  {SELECTED_MARK}
+                </Text>
+              </Box>
+            )}
             <Box flexShrink={0}>
               <Text color={STATUS_COLOR[agent.status]}>{`${STATUS_ICON[agent.status]} ${STATUS_LABEL[agent.status]}`}</Text>
             </Box>
@@ -410,7 +421,7 @@ function lanes(ui: Ui, agents: AgentRecord[], selected: string | null, view: Vie
             <Button key={cardKey(agent.id)} plain onPress={() => select(agent.id)}>
               <Box flexDirection="row" gap={1}>
                 <Box width={labelWidth} flexShrink={0}>
-                  <Text bold={agent.id === selected} color={agent.id === selected ? 'claude' : undefined} wrap="truncate">
+                  <Text bold={agent.id === selected} color={agent.id === selected ? ROLE.accent : undefined} wrap="truncate">
                     {labels[i]}
                   </Text>
                 </Box>
@@ -451,7 +462,7 @@ function detail(ui: Ui, agent: AgentRecord, options: DetailOptions): RenderEleme
   const task = isLong && !options.isTaskOpen ? [...taskLines.slice(0, TASK_PREVIEW_LINES), '…'] : taskLines
 
   return (
-    <Box flexDirection="column" borderStyle="single" borderColor="claude" paddingX={1}>
+    <Box flexDirection="column" borderStyle="single" borderColor={ROLE.accent} paddingX={1}>
       <Box flexDirection="row" justifyContent="space-between" gap={1}>
         <Box flexShrink={1} minWidth={0}>
           <Text bold wrap="truncate">{`${agent.type} · ${shortModel(agent.model)}`}</Text>
@@ -477,7 +488,7 @@ function detail(ui: Ui, agent: AgentRecord, options: DetailOptions): RenderEleme
         <Text dimColor>なし</Text>
       ) : (
         [...agent.recent].reverse().map((use, i) => (
-          <Text key={`tool-${i}`} color={use.ok ? undefined : 'error'} wrap="truncate">
+          <Text key={`tool-${i}`} color={use.ok ? undefined : ROLE.fail} wrap="truncate">
             {`${use.ok ? '✓' : '✗'} ${use.tool}${use.summary ? `  ${use.summary}` : ''}`}
           </Text>
         ))

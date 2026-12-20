@@ -1,13 +1,15 @@
-// まとまりの間の区切り線（#27）。今の状況・作業の中身・コードのまとまりが変わる段の間に 1 本ずつ引く。
+// まとまりの見出しの行（#27・#31）。今の状況・作業の中身・コードのまとまりの頭に 1 本ずつ、
+// 「━━ STATUS ━━━━」のように見出しを兼ねた線を引く。色はまとまりごと（core/theme.ts の GROUP_COLOR）。
 //
 // 作業中（メインのターンかサブエージェントが実行中）だけ、線の上を彗星（·•●）が流れる（部品 = core/ticker.ts の flow）。
-// 作業中でないとき・設定 motion がオフのとき・部品を置けない面では、止まった細い線（view/ticker.tsx の tickerLine が決める）。
+// 作業中でないとき・設定 motion がオフのとき・部品を置けない面では、止まった線（view/ticker.tsx の tickerLine が決める）。
 // 考え方は scasella/claude-flightdeck（MIT）の「作業中だけ動く区切り線」を参考にした。ソースは流用していない。
 import type { ElementTable, PluginOptions, RenderElement } from 'claude-code'
 
 import type { CockpitFeatureState } from '../../types'
 import type { ViewContext } from '../core/feature'
-import { FLOW_LINE_STYLE } from '../core/ticker'
+import { GROUP_COLOR, GROUP_LABEL } from '../core/theme'
+import type { LayoutGroup } from './layout'
 import { tickerLine } from './ticker'
 
 /** 設定（userConfig の motion）。既定はオン（false・"false" を明示したときだけオフ）。 */
@@ -44,10 +46,16 @@ export function isWorking(featureState: CockpitFeatureState): boolean {
   return false
 }
 
-/** 区切り線の 1 行。id はペインの中で線ごとに別にする。 */
-export function dividerLine(ui: ElementTable, view: ViewContext, id: string, working: boolean): RenderElement {
+/** まとまりの見出しの行。id はペインの中で線ごとに別にする。 */
+export function dividerLine(
+  ui: ElementTable,
+  view: ViewContext,
+  id: string,
+  working: boolean,
+  group: LayoutGroup,
+): RenderElement {
   const running = working && motion
 
-  // 線の色は一続きごと（core/ticker.ts の FLOW_LINE_STYLE・FLOW_MARK_STYLE）。止まった線は薄く描く。
-  return tickerLine(ui, view, `divider-${id}`, { kind: 'flow', running }, running ? {} : FLOW_LINE_STYLE)
+  // 見た目（線は薄く、見出しと彗星は濃く）は一続きごとに core/ticker.ts の flowSegments が決める。
+  return tickerLine(ui, view, `divider-${id}`, { kind: 'flow', running, label: GROUP_LABEL[group], color: GROUP_COLOR[group] })
 }

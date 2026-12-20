@@ -60,7 +60,7 @@ claude plugin update cockpit
 
 ペインの内容は、開いたとき・各ターンの終了時・2 分ごと（閉じている間は取得しない）に更新されます。
 実行中のターンとサブエージェントの経過時間は、その部分だけ 1 秒ごとに進みます（ターミナル・Desktop）。
-作業中は、まとまり（今の状況・作業の中身・コード）の間の区切り線が流れるように動きます（設定 `motion` で止められます）。
+まとまり（今の状況・作業の中身・コード）の頭には、`━━ STATUS ━━━━` のような見出しの行が入ります。作業中はこの線が流れるように動きます（設定 `motion` で止められます）。
 外部への通信は `gh` 経由の GitHub API だけです。
 
 ## 設定
@@ -79,21 +79,21 @@ claude plugin update cockpit
 
 `sections` は、空なら全セクションを既定の順番で出します。書かなかったセクションは表示も取得もしません。知らない id は無視します（知らない id だけなら空と同じ）。
 
-| id | セクション |
-| --- | --- |
-| `session` | セッション |
-| `turn` | ターン |
-| `tasks` | 作業計画 |
-| `branch` | ブランチ |
-| `files` | 変更ファイル |
-| `commits` | このブランチのコミット |
-| `worktrees` | ワークツリー |
-| `pr` | PR / CI |
-| `checks` | テスト・ビルド |
-| `agents` | サブエージェント |
-| `log` | ログ |
-| `permissions` | 権限チェック |
-| `issue` | 対応中の issue |
+| id | セクション | ペインの見出し |
+| --- | --- | --- |
+| `session` | セッション | SESSION |
+| `turn` | ターン | TURN |
+| `tasks` | 作業計画 | PLAN |
+| `branch` | ブランチ | BRANCH |
+| `files` | 変更ファイル | FILES |
+| `commits` | このブランチのコミット | COMMITS |
+| `worktrees` | ワークツリー | WORKTREES |
+| `pr` | PR / CI | PR/CI |
+| `checks` | テスト・ビルド | CHECKS |
+| `agents` | サブエージェント | AGENTS |
+| `log` | ログ | LOG |
+| `permissions` | 権限チェック | PERMISSIONS |
+| `issue` | 対応中の issue | ISSUE |
 
 並べ替えるのは段とタブの順番と、同じ列・同じタブの中の順番です。どのセクションが同じ段か、左右のどちらに出るかは変わりません。
 たとえば `files, branch, session` なら、変更ファイルの段（全幅）→ セッション ｜ ブランチ の順になります（セッションは左のまま）。

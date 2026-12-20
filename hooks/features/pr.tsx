@@ -3,6 +3,8 @@ import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature } from '../core/feature'
+import { ROLE } from '../core/theme'
+import type { RoleColor } from '../core/theme'
 
 const FIELDS = 'number,title,state,isDraft,reviewDecision,statusCheckRollup,url'
 export const PR_VIEW_ARGV = ['gh', 'pr', 'view', '--json', FIELDS] as const
@@ -126,12 +128,12 @@ async function collect(ctx: CollectContext): Promise<CockpitJson> {
   return toPrData(raw)
 }
 
-const STATE_COLOR = { draft: 'subtle', open: 'success', merged: 'merged', closed: 'error' } as const
+const STATE_COLOR = { draft: ROLE.subtle, open: ROLE.ok, merged: ROLE.closed, closed: ROLE.fail } as const
 
-const REVIEW_LABEL: Record<string, { text: string; color: 'success' | 'error' | 'warning' }> = {
-  APPROVED: { text: '承認済み', color: 'success' },
-  CHANGES_REQUESTED: { text: '修正依頼', color: 'error' },
-  REVIEW_REQUIRED: { text: 'レビュー待ち', color: 'warning' },
+const REVIEW_LABEL: Record<string, { text: string; color: RoleColor }> = {
+  APPROVED: { text: '承認済み', color: ROLE.ok },
+  CHANGES_REQUESTED: { text: '修正依頼', color: ROLE.fail },
+  REVIEW_REQUIRED: { text: 'レビュー待ち', color: ROLE.attention },
 }
 
 /** "CI: 成功 5 / 失敗 1 / 実行中 2"（0 件の区分は出さない）。チェックがなければ null。 */
@@ -156,7 +158,7 @@ function render(ui: ElementTable, data: CockpitJson | undefined): RenderElement 
   const { checks } = pr
   const summary = ciSummary(checks)
   // 失敗があれば赤、実行中があれば黄、すべて成功なら緑。
-  const ciColor = checks.failure > 0 ? 'error' : checks.pending > 0 ? 'warning' : 'success'
+  const ciColor = checks.failure > 0 ? ROLE.fail : checks.pending > 0 ? ROLE.running : ROLE.ok
   const shownFailed = checks.failed.slice(0, MAX_FAILED_NAMES)
   const hiddenFailed = checks.failed.length - shownFailed.length
 
@@ -175,7 +177,7 @@ function render(ui: ElementTable, data: CockpitJson | undefined): RenderElement 
         </Text>
       )}
       {shownFailed.map((name, i) => (
-        <Text key={`failed-${i}`} color="error" wrap="truncate">
+        <Text key={`failed-${i}`} color={ROLE.fail} wrap="truncate">
           {`✗ ${name}`}
         </Text>
       ))}
@@ -186,7 +188,7 @@ function render(ui: ElementTable, data: CockpitJson | undefined): RenderElement 
 
 export const prFeature: Feature = {
   id: 'pr',
-  title: 'PR / CI',
+  title: 'PR/CI',
   scope: 'repo',
   needsGh: true,
   collect,

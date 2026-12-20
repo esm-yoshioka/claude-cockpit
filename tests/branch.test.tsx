@@ -27,7 +27,7 @@ test('ahead/behind を矢印で出す', async ($, on) => {
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('ブランチ')
+    expect(shown).toContain('BRANCH')
     expect(shown).toContain('main')
     expect(shown).toContain('↑1 ↓2')
   }
@@ -99,7 +99,7 @@ test('git が失敗したらこのセクションだけにエラーを出す', a
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('ブランチ')
+    expect(shown).toContain('BRANCH')
     expect(shown).toContain('fatal: index file corrupt')
     // ペインの見出しは出たまま
     expect(shown).toContain('octo/hello')

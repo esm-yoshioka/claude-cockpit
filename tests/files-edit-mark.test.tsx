@@ -168,7 +168,7 @@ test('編集の印があっても、変更がなければセクションを出�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).not.toContain('変更ファイル')
+    expect(shown).not.toContain('FILES')
     expect(shown).not.toContain(EDIT_MARK_LEGEND)
   }
 })

@@ -54,7 +54,7 @@ test('プロンプトの #番号 が 1 つだけなら覚え（複数なら変�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('対応中の issue')
+    expect(shown).toContain('ISSUE')
     expect(shown).toContain('#12')
   }
 })

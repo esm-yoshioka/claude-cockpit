@@ -72,7 +72,7 @@ test('モデル・effort・権限モード・コンテキスト・利用制限�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('セッション')
+    expect(shown).toContain('SESSION')
     expect(shown).toContain('Opus 4.6')
     expect(shown).toContain('effort high')
     expect(shown).toContain('mode プラン')
@@ -101,7 +101,7 @@ test('セッションは最初のセクション', async ($, on) => {
   await open($)
 
   const shown = await texts('desktop', $)
-  const headings = ['セッション', 'ブランチ'].map(title => shown.indexOf(title))
+  const headings = ['SESSION', 'BRANCH'].map(title => shown.indexOf(title))
   expect(headings[0]).toBeGreaterThanOrEqual(0)
   expect(headings[0]).toBeLessThan(headings[1]!)
 })
@@ -114,7 +114,7 @@ test('git リポジトリの外でもセッションは出す', async ($, on) =>
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
     expect(shown).toContain('git/GitHub リポジトリではありません')
-    expect(shown).toContain('セッション')
+    expect(shown).toContain('SESSION')
     expect(shown).toContain('Opus 4.6')
     expect(shown).toContain('mode 編集を自動承認')
     expect(shown).toContain('58%')
@@ -153,7 +153,7 @@ test('取れない値は出さず、何も無ければセクションごと出�
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
     expect(shown).toContain('git/GitHub リポジトリではありません')
-    expect(shown).not.toContain('セッション')
+    expect(shown).not.toContain('SESSION')
   }
 })
 

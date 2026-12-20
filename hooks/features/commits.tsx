@@ -3,6 +3,7 @@
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature } from '../core/feature'
 import { formatDateTime } from '../core/format'
+import { ROLE } from '../core/theme'
 
 /** 並べる件数（残りは「他 N 件」）。 */
 export const COMMIT_LIMIT = 8
@@ -107,7 +108,7 @@ export function summaryText(data: CommitsData): string {
 
 export const commitsFeature: Feature = {
   id: 'commits',
-  title: 'このブランチのコミット',
+  title: 'COMMITS',
   scope: 'repo',
   collect,
   render(ui, { data }) {
@@ -123,7 +124,7 @@ export const commitsFeature: Feature = {
         {data.commits.map(commit => (
           <Box key={commit.hash} flexDirection="row" gap={1}>
             <Box flexShrink={0}>
-              <Text color="warning">{commit.isUnpushed ? UNPUSHED_MARK : ' '}</Text>
+              <Text color={ROLE.attention}>{commit.isUnpushed ? UNPUSHED_MARK : ' '}</Text>
             </Box>
             <Box flexShrink={0}>
               <Text dimColor>{commit.hash}</Text>

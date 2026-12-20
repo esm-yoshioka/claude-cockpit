@@ -25,12 +25,16 @@ export type ElapsedTicker = {
 }
 
 /**
- * 区切り線（#27）：まとまりの間の 1 本の線。作業中（running）は彗星（·•●）が左から右へ流れる。
- * running でなければ、動きを減らす設定の面でも、止まった細い線。
+ * 区切り線（#27）：まとまりの見出しの行（#31）。「━━ STATUS ━━━·•●━━」のように、見出しの後ろに線を引く。
+ * 作業中（running）は彗星（·•●）が左から右へ流れる。running でなければ、動きを減らす設定の面でも、止まった線。
  */
 export type FlowTicker = {
   kind: 'flow'
   running: boolean
+  /** 線の頭に出すまとまりの名前（無ければ線だけ）。 */
+  label?: string
+  /** 線・見出し・彗星の色（テーマの色名。無ければ線は薄い既定の色、彗星は claude）。 */
+  color?: string
 }
 
 /** 部品の種類（kind で見分ける）。種類を足すときはここに足す。値は JSON にできる形だけにする（Client の props で渡す）。 */
@@ -46,47 +50,76 @@ export type TickerStyle = {
 /** 1 行の中で見た目を分けた一続き（左から順に横に並べる）。style が無ければ行の見た目のまま。 */
 export type TickerSegment = { text: string; style?: TickerStyle }
 
-/** 区切り線の細い線と、流れる彗星（尾 · • と頭 ●。どれも 1 桁）。 */
-export const FLOW_LINE = '─'
+/** 区切り線の線と、流れる彗星（尾 · • と頭 ●。どれも 1 桁）。 */
+export const FLOW_LINE = '━'
 export const FLOW_MARK = '·•●'
 /** 1 コマの間隔（ms）。1 コマで 1 桁進む。 */
 export const FLOW_INTERVAL_MS = 60
 /** 彗星を並べる間隔（桁）。この間隔で並んだ彗星がまとめて流れる（幅が変わっても密度は同じ）。 */
 export const FLOW_SPACING = 24
-/** 線は薄く、彗星は濃い色で描く。 */
+/** 線は薄く、彗星は濃い色で描く（色を指定しないとき）。 */
 export const FLOW_LINE_STYLE: TickerStyle = { dimColor: true }
 export const FLOW_MARK_STYLE: TickerStyle = { color: 'claude', bold: true }
 
 /**
- * 区切り線を見た目ごとに分ける。now が null なら止まった線（1 つ）。
- * 彗星は FLOW_SPACING 桁ごとに並び、1 コマに 1 桁ずつ右へ進む（端では一部だけ見える）。
- * 位置は時刻から決める（ペインを描き直しても位置が飛ばず、2 本の線は同じ位置で揃って流れる）。
+ * 線の見た目：線・彗星・見出し。color が無ければ線は薄く、彗星は claude の太字。
+ * color があれば、線と見出しをその色で描く（見出しは太字）。dimColor はテーマの薄い色（灰色）で描かれて
+ * 指定した色が消えるので、色つきの線には付けない。彗星は線に埋もれないよう、太字の通常の文字色にする。
  */
-export function flowSegments(columns: number, now: number | null): TickerSegment[] {
+export function flowStyles(color?: string): { line: TickerStyle; mark: TickerStyle; label: TickerStyle } {
+  if (color === undefined) return { line: FLOW_LINE_STYLE, mark: FLOW_MARK_STYLE, label: { bold: true } }
+
+  return { line: { color }, mark: { bold: true }, label: { color, bold: true } }
+}
+
+/** 見出しの行の頭（「━━ STATUS 」）。label が無ければ空。 */
+export function flowPrefix(label?: string): string {
+  return label ? `${FLOW_LINE.repeat(2)} ${label} ` : ''
+}
+
+type FlowCell = { char: string; kind: 'line' | 'mark' | 'label' }
+
+/**
+ * 区切り線を見た目ごとに分ける。now が null なら止まった線。
+ * 彗星は FLOW_SPACING 桁ごとに並び、1 コマに 1 桁ずつ右へ進む（端では一部だけ見える）。
+ * 位置は時刻と行の頭からの桁で決める（ペインを描き直しても位置が飛ばず、どの線も同じ桁で揃って流れる）。
+ * label があれば、行の頭を「━━ label 」にする（見出しは ASCII の 1 桁の文字だけ）。彗星は見出しの上には出さない。
+ */
+export function flowSegments(columns: number, now: number | null, label?: string, color?: string): TickerSegment[] {
   const width = Math.max(1, Math.floor(columns))
-  if (now === null || !Number.isFinite(now)) return [{ text: FLOW_LINE.repeat(width), style: FLOW_LINE_STYLE }]
+  const styles = flowStyles(color)
+  const prefix = flowPrefix(label)
+  const tick = now !== null && Number.isFinite(now) ? Math.floor(now / FLOW_INTERVAL_MS) % FLOW_SPACING : null
   const length = FLOW_MARK.length
-  const tick = Math.floor(now / FLOW_INTERVAL_MS) % FLOW_SPACING
-  const segments: TickerSegment[] = []
+  const cells: FlowCell[] = []
   for (let i = 0; i < width; i++) {
+    if (i < prefix.length) {
+      const char = prefix[i]!
+      cells.push({ char, kind: char === FLOW_LINE || char === ' ' ? 'line' : 'label' })
+      continue
+    }
     // 頭（●）からの距離。0 が頭、1・2 が尾（•・·）。
-    const back = (((tick - i) % FLOW_SPACING) + FLOW_SPACING) % FLOW_SPACING
+    const back = tick === null ? FLOW_SPACING : (((tick - i) % FLOW_SPACING) + FLOW_SPACING) % FLOW_SPACING
     const isMark = back < length
-    const char = isMark ? FLOW_MARK[length - 1 - back]! : FLOW_LINE
+    cells.push({ char: isMark ? FLOW_MARK[length - 1 - back]! : FLOW_LINE, kind: isMark ? 'mark' : 'line' })
+  }
+
+  const segments: (TickerSegment & { kind: FlowCell['kind'] })[] = []
+  for (const cell of cells) {
     const last = segments.at(-1)
-    if (last && (last.style === FLOW_MARK_STYLE) === isMark) {
-      last.text += char
+    if (last && last.kind === cell.kind) {
+      last.text += cell.char
     } else {
-      segments.push({ text: char, style: isMark ? FLOW_MARK_STYLE : FLOW_LINE_STYLE })
+      segments.push({ text: cell.char, style: styles[cell.kind], kind: cell.kind })
     }
   }
 
-  return segments
+  return segments.map(({ text, style }) => ({ text, style }))
 }
 
 /** 区切り線の 1 行（見た目を分けずにつないだ文字列）。 */
-export function flowLine(columns: number, now: number | null): string {
-  return flowSegments(columns, now)
+export function flowLine(columns: number, now: number | null, label?: string): string {
+  return flowSegments(columns, now, label)
     .map(segment => segment.text)
     .join('')
 }
@@ -125,8 +158,8 @@ export const TICKER_KINDS: KindsOf<TickerSpec> = {
   flow: {
     intervalMs: FLOW_INTERVAL_MS,
     isRunning: spec => spec.running,
-    text: (spec, frame) => flowLine(frame.columns, flowNow(spec, frame)),
-    segments: (spec, frame) => flowSegments(frame.columns, flowNow(spec, frame)),
+    text: (spec, frame) => flowLine(frame.columns, flowNow(spec, frame), spec.label),
+    segments: (spec, frame) => flowSegments(frame.columns, flowNow(spec, frame), spec.label, spec.color),
   },
 }
 

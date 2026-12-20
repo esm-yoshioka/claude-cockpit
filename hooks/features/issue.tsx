@@ -4,6 +4,7 @@ import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { CockpitJson } from '../../types'
 import type { CollectContext, Feature, FeatureRenderInput } from '../core/feature'
+import { ROLE } from '../core/theme'
 import { fitter } from '../core/wrap'
 import { formatDateTime } from '../core/format'
 
@@ -263,8 +264,8 @@ function readView(viewState: CockpitJson | undefined, number: number): IssueView
 }
 
 const STATE_LABEL = {
-  open: { text: 'オープン', color: 'success' },
-  closed: { text: 'クローズ', color: 'merged' },
+  open: { text: 'オープン', color: ROLE.ok },
+  closed: { text: 'クローズ', color: ROLE.closed },
 } as const
 
 /**
@@ -342,7 +343,7 @@ function renderDetail(
 
       {checklist !== null && (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={checklist.done === checklist.total ? 'success' : 'warning'}>
+          <Text color={checklist.done === checklist.total ? ROLE.ok : ROLE.running}>
             {`${checklist.done}/${checklist.total} 完了`}
           </Text>
           {checklist.unchecked.map((item, i) => (
@@ -404,7 +405,7 @@ function renderDetail(
 
 export const issueFeature: Feature = {
   id: 'issue',
-  title: '対応中の issue',
+  title: 'ISSUE',
   scope: 'repo',
   collect,
 
@@ -423,7 +424,7 @@ export const issueFeature: Feature = {
       return (
         <Box flexDirection="column">
           <Text bold>{`#${data.number}`}</Text>
-          <Text color="warning">{NOT_FOUND_TEXT}</Text>
+          <Text color={ROLE.attention}>{NOT_FOUND_TEXT}</Text>
         </Box>
       )
     }
@@ -431,7 +432,7 @@ export const issueFeature: Feature = {
       return (
         <Box flexDirection="column">
           <Text bold>{`#${data.number}`}</Text>
-          <Text color="error" wrap="truncate">
+          <Text color={ROLE.fail} wrap="truncate">
             {data.error}
           </Text>
         </Box>

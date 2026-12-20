@@ -9,7 +9,7 @@
 import type { ElementTable, RenderElement } from 'claude-code'
 
 import type { ViewContext } from '../core/feature'
-import { isTickerRunning, stillFrame, tickerText } from '../core/ticker'
+import { isTickerRunning, stillFrame, tickerSegments, tickerText } from '../core/ticker'
 import type { TickerProps, TickerSpec, TickerStyle } from '../core/ticker'
 
 /** Client の key（ペインの中で部品ごとに別にする）。Button などの key と重ならないよう前に付ける。 */
@@ -36,8 +36,9 @@ export function tickerLine(
   spec: TickerSpec,
   style: TickerStyle = {},
 ): RenderElement {
-  const { Text } = ui
-  const still = tickerText(spec, stillFrame(view.now, view.columns))
+  const { Box, Text } = ui
+  const frame = stillFrame(view.now, view.columns)
+  const still = tickerText(spec, frame)
   const clean = cleanStyle(style)
   // 面は view.surface でも見る（解決した要素の表に Client が入っていても、VS Code・モバイルは描かない）。
   if (
@@ -46,10 +47,24 @@ export function tickerLine(
     !(view.surface === 'terminal' || view.surface === 'desktop') ||
     !('Client' in ui)
   ) {
+    // 見た目を分けた一続きがあれば（区切り線の見出しなど）、止まった表示も横に並べた Text で描く。
+    const segments = tickerSegments(spec, frame)
+    if (segments.length === 1 && segments[0]!.style === undefined) {
+      return (
+        <Text key={tickerKey(id)} {...clean} wrap="truncate">
+          {still}
+        </Text>
+      )
+    }
+
     return (
-      <Text key={tickerKey(id)} {...clean} wrap="truncate">
-        {still}
-      </Text>
+      <Box key={tickerKey(id)} flexDirection="row">
+        {segments.map((segment, i) => (
+          <Text key={String(i)} {...clean} {...segment.style} wrap="truncate">
+            {segment.text}
+          </Text>
+        ))}
+      </Box>
     )
   }
   const { Client } = ui

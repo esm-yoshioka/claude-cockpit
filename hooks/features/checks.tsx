@@ -26,6 +26,7 @@ import type { CockpitJson } from '../../types'
 import type { CockpitToolCall, Feature, ViewContext } from '../core/feature'
 import { formatAgo } from '../core/format'
 import { maskSecrets } from '../core/mask'
+import { ROLE } from '../core/theme'
 
 export type CheckKind = 'test' | 'build'
 /** passed: 成功、failed: 失敗、interrupted: 中断、background: バックグラウンドで開始（結果不明）。 */
@@ -48,7 +49,7 @@ export type ChecksLocal = { [K in CheckKind]?: CheckRun } & {
   denied?: string[]
 }
 
-export const CHECKS_TITLE = 'テスト・ビルド'
+export const CHECKS_TITLE = 'CHECKS'
 export const KIND_LABEL: Record<CheckKind, string> = { test: 'テスト', build: 'ビルド' }
 export const STATUS_LABEL: Record<CheckStatus, string> = {
   passed: '成功',
@@ -56,7 +57,7 @@ export const STATUS_LABEL: Record<CheckStatus, string> = {
   interrupted: '中断',
   background: '結果不明',
 }
-const STATUS_COLOR = { passed: 'success', failed: 'error', interrupted: 'warning', background: 'warning' } as const
+const STATUS_COLOR = { passed: ROLE.ok, failed: ROLE.fail, interrupted: ROLE.attention, background: ROLE.running } as const
 /** 件数の言い方（テストは失敗したテスト、ビルドはエラー）。 */
 const FAILURE_LABEL: Record<CheckKind, string> = { test: '失敗', build: 'エラー' }
 
@@ -453,7 +454,7 @@ function runRow(ui: ElementTable, kind: CheckKind, run: CheckRun, now: number): 
         </Box>
         {failures !== null && (
           <Box flexShrink={0}>
-            <Text color="error">{`· ${failures}`}</Text>
+            <Text color={ROLE.fail}>{`· ${failures}`}</Text>
           </Box>
         )}
       </Box>

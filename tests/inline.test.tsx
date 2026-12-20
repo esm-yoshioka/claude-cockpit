@@ -131,8 +131,8 @@ test('要約の行：ブランチと PR/CI → セッション → ターン →
     '#25 プロンプトの上に入るとき（inline）の要約表示 ☑ 2/5',
     FULL_HINT_TEXT,
   ])
-  // CI の失敗は赤、承認待ちは黄、利用制限 70% 以上は黄。
-  expect(lines.map(line => line.color)).toEqual(['error', 'warning', 'warning', 'warning', undefined, undefined, undefined])
+  // CI の失敗は赤、利用制限 70% 以上は黄、実行中のターンは実行中の色（黄と分ける、#31）、承認待ちは黄。
+  expect(lines.map(line => line.color)).toEqual(['error', 'warning', 'suggestion', 'warning', undefined, undefined, undefined])
   expect(lines.at(-1)?.dim).toBe(true)
   // 見出しと合わせて、開くときに求める行数に収まる。
   expect(lines.length).toBeLessThanOrEqual(INLINE_ROWS - 1)

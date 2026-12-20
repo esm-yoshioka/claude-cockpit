@@ -37,6 +37,7 @@ hooks/core/startup.ts            セッションの開始時にペインを開�
 hooks/core/events.ts             エンジンのイベントを reducer に渡す形（CockpitEvents）に変換・切り詰める
 hooks/core/mask.ts               資格情報らしき文字列を *** に置き換える（maskSecrets / maskJson）
 hooks/core/control.ts            表示する文字列から制御文字（ESC シーケンス・C0・C1）を取り除く（stripControl）
+hooks/core/theme.ts              色の役割（ROLE：accent / ok / fail / running / attention / closed / info / subtle）と、まとまりの見出しの色・名前
 hooks/core/feature.ts            セクション（feature）の型
 hooks/features/                  セクション本体（session / turn / tasks / branch / files / commits / worktrees / pr /
                                  checks / agents / log / permissions / issue）
@@ -46,7 +47,7 @@ hooks/view/pane.tsx              $.state を読んで描画
 hooks/view/layout.ts             配置（行と左右 2 列・狭いときのタブ）
 hooks/view/summary.tsx           プロンプトの上（inline）に入るときの数行の要約
 hooks/view/ticker.tsx            部品を置くか止まった Text を置くかを決める（tickerLine）
-hooks/view/divider.tsx           まとまりの間の区切り線（作業中だけ流す。設定 motion）
+hooks/view/divider.tsx           まとまりの見出しの行（━━ STATUS ━━。作業中だけ線を流す。設定 motion）
 hooks/client/ticker.tsx          部品のサーフェスモジュール（ClientModule。surface.every で描き直す。$ は無い）
 tests/                           claude plugin test のテスト
 ```
@@ -63,7 +64,8 @@ tests/                           claude plugin test のテスト
   結果は feature ごとに `$.state` に保存されます。1 つの reducer が例外を投げても、その feature が今回のイベントを
   取りこぼすだけで、他の feature とツール呼び出しなど本体には影響しません。
   新しいイベントを購読するときは、`CockpitEvents`（`core/feature.ts`）と `register.tsx` の `applyEvent` 呼び出しに足します。
-- `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く）。`null` を返すとセクションごと表示しません。
+- `render(ui, { data, local, viewState, setViewState }, view)`：本文の描画（見出しは本体が描く。`title` は英語の大文字の短い名前にする）。
+  色はテーマの色名を直接書かず、`core/theme.ts` の `ROLE`（意味ごとの色）を使います。`null` を返すとセクションごと表示しません。
   折りたたみや選択中の行など表示上の状態は `viewState` に置き、Button の `onPress` から `setViewState(prev => next)` で書き換えます。
   ほかの feature の `viewState` は読めません。サブエージェントのカードで選んでいるエージェントだけは `view.selectedAgentId` で読めます
   （ログの絞り込みに使う。選んでいない・サブエージェントのセクションを出していないときは `null`）。

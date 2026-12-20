@@ -53,7 +53,7 @@ test('open の PR：番号・タイトル・状態・レビュー・CI の件数
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('PR / CI')
+    expect(shown).toContain('PR/CI')
     expect(shown).toContain('#42 ログインを直す')
     expect(shown).toContain('open')
     expect(shown).toContain('承認済み')
@@ -152,7 +152,7 @@ test('PR がなければ「PR なし」と 1 行だけ', async ($, on) => {
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('PR / CI')
+    expect(shown).toContain('PR/CI')
     expect(shown).toContain('PR なし')
     expect(shown.some(text => text.startsWith('CI:'))).toBe(false)
     expect(shown.some(text => text.includes('no pull requests'))).toBe(false)
@@ -170,7 +170,7 @@ test('gh 未ログインならセクションを出さず、取得もしない',
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
     expect(shown).toContain('gh auth login が必要')
-    expect(shown).not.toContain('PR / CI')
+    expect(shown).not.toContain('PR/CI')
     expect(shown).not.toContain('PR なし')
   }
 })
@@ -181,7 +181,7 @@ test('gh がそれ以外で失敗したら、このセクションにだけ短�
 
   for (const surface of SURFACES) {
     const shown = await texts(surface, $)
-    expect(shown).toContain('PR / CI')
+    expect(shown).toContain('PR/CI')
     expect(shown).toContain('HTTP 502: Bad Gateway (https://api.github.com/graphql)')
     expect(shown).not.toContain('PR なし')
     expect(shown).toContain('octo/hello')

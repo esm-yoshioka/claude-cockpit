@@ -22,6 +22,8 @@ import type { CockpitJson } from '../../types'
 import { stripControl } from '../core/control'
 import type { Feature } from '../core/feature'
 import { maskSecrets } from '../core/mask'
+import { ROLE } from '../core/theme'
+import type { RoleColor } from '../core/theme'
 import { formatElapsed, summarizeToolInput } from './agents'
 import { isRejection } from './permissions'
 import { editedPath, REASON_LABEL } from './turn'
@@ -50,7 +52,7 @@ export type LogLocal = {
   deniedIds: string[]
 }
 
-export const LOG_TITLE = 'ログ'
+export const LOG_TITLE = 'LOG'
 /** 残す行の数（超えたら古いものから捨てる）。 */
 export const MAX_ENTRIES = 60
 /** 折りたたんでいるときに出す直近の行の数。 */
@@ -237,18 +239,18 @@ function icon(entry: LogEntry): string {
   return entry.kind === 'agent-end' && !entry.ok ? '✗' : KIND_ICON[entry.kind]
 }
 
-function color(entry: LogEntry): 'claude' | 'success' | 'warning' | 'error' | undefined {
+function color(entry: LogEntry): RoleColor | undefined {
   switch (entry.kind) {
     case 'prompt':
-      return 'claude'
+      return ROLE.accent
     case 'agent-end':
-      return entry.ok ? 'success' : 'error'
+      return entry.ok ? ROLE.ok : ROLE.fail
     case 'error':
-      return 'error'
+      return ROLE.fail
     case 'denied':
-      return 'warning'
+      return ROLE.attention
     case 'turn-end':
-      return entry.ok ? undefined : 'error'
+      return entry.ok ? undefined : ROLE.fail
     default:
       return undefined
   }

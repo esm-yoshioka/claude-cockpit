@@ -31,6 +31,7 @@ import {
   laneBar,
   maxCards,
   cardsPerRow,
+  SELECTED_MARK,
   shortModel,
 } from '../hooks/features/agents'
 import { cockpit, engine, GITHUB, PANE, shownIn, SURFACES } from './helpers'
@@ -417,6 +418,31 @@ test('カードを選ぶと詳細（タスク全文・直近 3 件のツール�
     await press($, surface, CLOSE_KEY)
     expect(await shownTexts($, surface)).not.toContain('回答の冒頭')
   }
+})
+
+test('選んでいるカードは、色に加えて太い枠と ▸ の印で分かる（#31）', async ($, on) => {
+  setup(on)
+  await start($)
+  await $.agent.spawn(spawnInput({ prompt: '調べて' }))
+
+  /** カードの枠（borderStyle を持つ Box）の線の種類。 */
+  const borders = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const styles = (await ui.findAll({ type: 'Box' })).map(node => node.props.borderStyle).filter(style => style !== undefined)
+    const texts = (await shownIn(ui)) as string[]
+    await ui.unmount()
+
+    return { styles, texts }
+  }
+
+  const before = await borders()
+  expect(before.styles).toEqual(['round'])
+  expect(before.texts).not.toContain(SELECTED_MARK)
+
+  await press($, 'terminal', 'agent:a1')
+  const after = await borders()
+  expect(after.styles[0]).toBe('bold')
+  expect(after.texts).toContain(SELECTED_MARK)
 })
 
 test('タスク・ツール呼び出し・回答の ESC シーケンスなどの制御文字は、取り除いて表示する（#20）', async ($, on) => {
