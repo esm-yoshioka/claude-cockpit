@@ -55,7 +55,7 @@ export type PermissionsLocal = {
   deniedIds: string[]
 }
 
-export const PERMISSIONS_TITLE = 'PERMS'
+export const PERMISSIONS_TITLE = 'PERMISSIONS'
 /** 表示する直近の拒否の数。 */
 export const RECENT_DENIALS = 5
 /** 覚えておく承認待ちの数（超えたら古いものから捨てる。普通は 1〜数件）。 */

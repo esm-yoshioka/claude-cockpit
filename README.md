@@ -92,7 +92,7 @@ claude plugin update cockpit
 | `checks` | テスト・ビルド | CHECKS |
 | `agents` | サブエージェント | AGENTS |
 | `log` | ログ | LOG |
-| `permissions` | 権限チェック | PERMS |
+| `permissions` | 権限チェック | PERMISSIONS |
 | `issue` | 対応中の issue | ISSUE |
 
 並べ替えるのは段とタブの順番と、同じ列・同じタブの中の順番です。どのセクションが同じ段か、左右のどちらに出るかは変わりません。

@@ -61,11 +61,15 @@ export const FLOW_SPACING = 24
 export const FLOW_LINE_STYLE: TickerStyle = { dimColor: true }
 export const FLOW_MARK_STYLE: TickerStyle = { color: 'claude', bold: true }
 
-/** 線の見た目：線（薄く）・彗星（濃く）・見出し（太字）。color があればどれもその色。 */
+/**
+ * 線の見た目：線・彗星・見出し。color が無ければ線は薄く、彗星は claude の太字。
+ * color があれば、線と見出しをその色で描く（見出しは太字）。dimColor はテーマの薄い色（灰色）で描かれて
+ * 指定した色が消えるので、色つきの線には付けない。彗星は線に埋もれないよう、太字の通常の文字色にする。
+ */
 export function flowStyles(color?: string): { line: TickerStyle; mark: TickerStyle; label: TickerStyle } {
   if (color === undefined) return { line: FLOW_LINE_STYLE, mark: FLOW_MARK_STYLE, label: { bold: true } }
 
-  return { line: { color, dimColor: true }, mark: { color, bold: true }, label: { color, bold: true } }
+  return { line: { color }, mark: { bold: true }, label: { color, bold: true } }
 }
 
 /** 見出しの行の頭（「━━ STATUS 」）。label が無ければ空。 */

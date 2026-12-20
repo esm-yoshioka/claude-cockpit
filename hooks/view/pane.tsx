@@ -176,28 +176,28 @@ async function drawPane($: EngineInterface, e: RenderInput<'Pane'>, options: Pan
   if (isWide(e.surface, width)) {
     // 行を上から積む。左右の行は、2 列にできる幅で両側に中身があるときだけ並べ、
     // 片側が空ならもう片側を全幅に、幅が足りなければ縦に積む。中身の無いセクション・行は詰める。
-    // 同じ列のセクションは空行を挟まずに積む（見出しの太字で分かれる、#31）。段の間は 1 行空ける。
+    // 同じ列のセクションの間も、段の間も 1 行空ける（どこまでがひと固まりか分かるように）。
     const stack = (ids: readonly string[], columns: number) => ids.filter(hasBody).map(id => section(id, columns))
     const drawRow = (row: LayoutRow, r: number): RenderElement | null => {
       if (row.kind === 'full') {
         const ids = row.ids.filter(hasBody)
 
-        return ids.length === 0 ? null : <Box key={`row-${r}`} flexDirection="column">{stack(ids, width)}</Box>
+        return ids.length === 0 ? null : <Box key={`row-${r}`} flexDirection="column" gap={1}>{stack(ids, width)}</Box>
       }
       const left = row.left.filter(hasBody)
       const right = row.right.filter(hasBody)
       if (left.length === 0 && right.length === 0) return null
       if (left.length === 0 || right.length === 0 || !canPair(width)) {
-        return <Box key={`row-${r}`} flexDirection="column">{stack([...left, ...right], width)}</Box>
+        return <Box key={`row-${r}`} flexDirection="column" gap={1}>{stack([...left, ...right], width)}</Box>
       }
       const [leftWidth, rightWidth] = pairWidths(width)
 
       return (
         <Box key={`row-${r}`} flexDirection="row" gap={COLUMN_GAP}>
-          <Box key="left" flexDirection="column" width={leftWidth} flexShrink={1}>
+          <Box key="left" flexDirection="column" gap={1} width={leftWidth} flexShrink={1}>
             {stack(left, leftWidth)}
           </Box>
-          <Box key="right" flexDirection="column" width={rightWidth} flexShrink={1}>
+          <Box key="right" flexDirection="column" gap={1} width={rightWidth} flexShrink={1}>
             {stack(right, rightWidth)}
           </Box>
         </Box>

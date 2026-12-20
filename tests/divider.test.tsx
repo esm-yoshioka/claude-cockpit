@@ -96,14 +96,15 @@ test('見出しの行：頭に「━━ 名前 」を置き、彗星は見出し
   expect(flowLine(4, null, 'STATUS')).toBe('━━ S')
 })
 
-test('見出しの行の見た目：色を指定すると、線は薄く、見出しと彗星は太字でその色', () => {
+test('見出しの行の見た目：色を指定すると、線と見出しはその色（薄くしない）、彗星は太字の通常の文字色', () => {
+  // dimColor はテーマの薄い色で描かれて色が消えるので、色つきの線には付けない。
   expect(flowSegments(14, null, 'WORK', 'planMode')).toEqual([
-    { text: '━━ ', style: { color: 'planMode', dimColor: true } },
+    { text: '━━ ', style: { color: 'planMode' } },
     { text: 'WORK', style: { color: 'planMode', bold: true } },
-    { text: ` ${FLOW_LINE.repeat(6)}`, style: { color: 'planMode', dimColor: true } },
+    { text: ` ${FLOW_LINE.repeat(6)}`, style: { color: 'planMode' } },
   ])
   expect(flowSegments(16, FLOW_INTERVAL_MS * 10, 'WORK', 'planMode').filter(segment => segment.text === FLOW_MARK)).toEqual([
-    { text: FLOW_MARK, style: { color: 'planMode', bold: true } },
+    { text: FLOW_MARK, style: { bold: true } },
   ])
 })
 
