@@ -175,7 +175,7 @@ test('設定 sections・配置：log は id として使え、サブエージェ
   expect(parseSections('agents, log')).toEqual(['agents', 'log'])
   const index = ROWS.findIndex(row => row.kind === 'full' && row.ids.includes('agents'))
   expect(ROWS[index + 1]).toEqual({ kind: 'full', ids: ['log'] })
-  expect(TABS.find(tab => tab.features.includes('log'))).toEqual({ id: 'log', label: 'ログ', features: ['log'] })
+  expect(TABS.find(tab => tab.features.includes('log'))).toEqual({ id: 'log', label: 'LOG', features: ['log'] })
 })
 
 // ---- ペインの表示 ----

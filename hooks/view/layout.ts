@@ -25,16 +25,19 @@ export const ROWS: readonly LayoutRow[] = [
 
 export type LayoutTab = { id: string; label: string; features: readonly string[] }
 
-/** 狭いターミナルのタブ（左から順）。 */
+/**
+ * 狭いターミナルのタブ（左から順）。名前はセクションの見出しと揃えて英語の大文字にする（#32）。
+ * セクションが 1 つのタブはその見出しのまま、複数入るタブはまとめた短い名前（OVERVIEW・CODE・PLAN）。
+ */
 export const TABS: readonly LayoutTab[] = [
-  { id: 'overview', label: '概要', features: ['session', 'branch', 'turn', 'permissions'] },
-  { id: 'issue', label: 'issue', features: ['issue'] },
-  { id: 'code', label: 'ファイル・コミット', features: ['files', 'commits', 'worktrees'] },
-  { id: 'pr', label: 'PR', features: ['pr'] },
-  { id: 'agents', label: 'エージェント', features: ['agents'] },
+  { id: 'overview', label: 'OVERVIEW', features: ['session', 'branch', 'turn', 'permissions'] },
+  { id: 'issue', label: 'ISSUE', features: ['issue'] },
+  { id: 'code', label: 'CODE', features: ['files', 'commits', 'worktrees'] },
+  { id: 'pr', label: 'PR/CI', features: ['pr'] },
+  { id: 'agents', label: 'AGENTS', features: ['agents'] },
   // ログ（#26）：長くなるので別のタブにする（カードで選んだエージェントの絞り込みはタブを替えても続く）。
-  { id: 'log', label: 'ログ', features: ['log'] },
-  { id: 'plan', label: '計画・テスト', features: ['tasks', 'checks'] },
+  { id: 'log', label: 'LOG', features: ['log'] },
+  { id: 'plan', label: 'PLAN', features: ['tasks', 'checks'] },
 ]
 
 /**
@@ -120,7 +123,7 @@ export function rowsFor(ids: readonly string[], order: readonly string[] | null 
 }
 
 /**
- * 配置に載っていないセクションを概要タブの末尾に足したタブ。
+ * 配置に載っていないセクションをOVERVIEW タブの末尾に足したタブ。
  * order（設定の sections）があれば、その順に並べ替える（sortTabs）。
  */
 export function tabsFor(ids: readonly string[], order: readonly string[] | null = null): LayoutTab[] {
