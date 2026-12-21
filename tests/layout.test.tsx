@@ -72,13 +72,13 @@ test('Desktop は狭くてもタブにしない', async ($, on) => {
   expect(buttons.some(key => key?.startsWith('tab:'))).toBe(false)
 })
 
-test('40 桁未満のターミナル：タブで切り替える（最初は概要）', async ($, on) => {
+test('40 桁未満のターミナル：タブで切り替える（最初は OVERVIEW）', async ($, on) => {
   engine(on, WORLD)
   await start($)
   let { texts, buttons, selectedTab } = await shown($, 'terminal', 30)
   expect(buttons).toContain(tabKey('overview'))
   expect(buttons).toContain(tabKey('code'))
-  expect(selectedTab).toBe('概要')
+  expect(selectedTab).toBe('OVERVIEW')
   expect(texts).toContain(title('branch'))
   expect(texts).not.toContain(title('files'))
 
@@ -86,7 +86,7 @@ test('40 桁未満のターミナル：タブで切り替える（最初は概�
   await ui.press({ key: tabKey('code') })
   await ui.unmount()
   ;({ texts, selectedTab } = await shown($, 'terminal', 30))
-  expect(selectedTab).toBe('ファイル・コミット')
+  expect(selectedTab).toBe('CODE')
   expect(texts).toContain(title('files'))
   expect(texts).toContain(title('commits'))
   expect(texts).not.toContain(title('branch'))
@@ -148,7 +148,7 @@ test('2 列の段はどれも同じ幅で分ける（ターン ｜ テスト・�
   }
 })
 
-test('配置に無いセクションは最後に全幅、概要タブの末尾に出る。タブの選択は中身のあるものから', () => {
+test('配置に無いセクションは最後に全幅、OVERVIEW タブの末尾に出る。タブの選択は中身のあるものから', () => {
   expect(rowsFor(['session', 'extra']).at(-1)).toEqual({ kind: 'full', ids: ['extra'] })
   expect(tabsFor(['extra'])[0]!.features).toContain('extra')
   const visible = TABS.filter(tab => tab.id !== 'overview')

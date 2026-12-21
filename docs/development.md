@@ -55,7 +55,7 @@ tests/                           claude plugin test のテスト
 ## セクションの足し方
 
 `hooks/features/` に `Feature` を実装し、`hooks/features/index.ts` の `FEATURES` に加えます。
-配置は `hooks/view/layout.ts` で決めるので、そこにも足します（足し忘れは最後に全幅、概要タブの末尾に出ます）。
+配置は `hooks/view/layout.ts` で決めるので、そこにも足します（足し忘れは最後に全幅、OVERVIEW タブの末尾に出ます）。
 プロンプトの上（inline）の要約（`hooks/view/summary.tsx`）には自動では載りません。載せるときは、そこに 1 行を作る関数を足して `summaryLines` に並べます。
 
 - `collect(ctx)`：定期取得。`ctx.run(argv)` で git / gh を実行する。`ctx.activeIssue` は対応中の issue 番号。
